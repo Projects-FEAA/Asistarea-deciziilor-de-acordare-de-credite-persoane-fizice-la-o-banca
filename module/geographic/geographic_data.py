@@ -49,6 +49,10 @@ def load_geographic_data():
         return _unavailable("Există valori lipsă sau nenumerice în coloanele geografice.")
     if df["county_code"].duplicated().any():
         return _unavailable("Există coduri county_code duplicate.")
+    if df[["county_name", "source", "period"]].astype(str).apply(
+        lambda col: col.str.strip().eq("")
+    ).any().any():
+        return _unavailable("county_name, source și period trebuie completate.")
     if (df["loan_count"] <= 0).any() or (df["total_volume"] < 0).any():
         return _unavailable("loan_count trebuie să fie pozitiv, iar total_volume nenegativ.")
     if ((df["bad_payers"] < 0) | (df["bad_payers"] > df["loan_count"])).any():
