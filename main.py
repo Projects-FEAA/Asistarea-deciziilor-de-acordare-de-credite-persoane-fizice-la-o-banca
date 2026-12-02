@@ -28,6 +28,7 @@ pagina = st.navigation([
     st.Page("pages/2_Analiza_Rau_Platnici.py", title="2. Analiză Rău-Platnici"),
     st.Page("pages/3_Evolutie_Volum.py", title="3. Evoluție Volum"),
     st.Page("pages/4_Impact_Dobanzi.py", title="4. Impact Dobânzi"),
+    st.Page("pages/5_Distributie_Geografica.py", title="5. Distribuție geografică"),
 ])
 # Panoul global „Raport complet” din bara laterală (filtre raport + export Excel / PDF).
 # Este desenat aici, în main.py, ca să fie disponibil indiferent de pagina deschisă.

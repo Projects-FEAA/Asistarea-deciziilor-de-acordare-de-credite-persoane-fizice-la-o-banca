@@ -1,0 +1,431 @@
+"""Generator PDF pentru raportul complet SAD. Primește report_data și întoarce bytes."""
+from __future__ import annotations
+
+from io import BytesIO
+from pathlib import Path
+
+import pandas as pd
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (
+    BaseDocTemplate, Frame, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
+)
+from reportlab.graphics.shapes import Drawing, Line, Polygon, String
+from reportlab.graphics.charts.piecharts import Pie
+
+NAVY = colors.HexColor("#1F4E79")
+BLUE = colors.HexColor("#5B9BD5")
+LIGHT_BLUE = colors.HexColor("#EEF2F7")
+GREEN = colors.HexColor("#63BE7B")
+YELLOW = colors.HexColor("#FFEB84")
+RED = colors.HexColor("#F8696B")
+GREY = colors.HexColor("#5A6B7B")
+BORDER = colors.HexColor("#D9E1EA")
+
+
+def _register_fonts():
+    if "SAD-Regular" in pdfmetrics.getRegisteredFontNames():
+        return
+    import reportlab
+    root = Path(reportlab.__file__).parent / "fonts"
+    choices = [
+        (root / "Vera.ttf", root / "VeraBd.ttf"),
+        (Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")),
+        (Path("C:/Windows/Fonts/arial.ttf"), Path("C:/Windows/Fonts/arialbd.ttf")),
+    ]
+    for regular, bold in choices:
+        if regular.exists():
+            pdfmetrics.registerFont(TTFont("SAD-Regular", str(regular)))
+            pdfmetrics.registerFont(TTFont("SAD-Bold", str(bold if bold.exists() else regular)))
+            pdfmetrics.registerFontFamily("SAD-Regular", normal="SAD-Regular", bold="SAD-Bold")
+            return
+
+
+def _styles():
+    _register_fonts()
+    font = "SAD-Regular" if "SAD-Regular" in pdfmetrics.getRegisteredFontNames() else "Helvetica"
+    bold = "SAD-Bold" if "SAD-Bold" in pdfmetrics.getRegisteredFontNames() else "Helvetica-Bold"
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="SADTitle", parent=styles["Title"], fontName=bold,
+        fontSize=21, leading=26, textColor=NAVY, alignment=TA_LEFT, spaceAfter=8 * mm))
+    styles.add(ParagraphStyle(name="SADSubtitle", parent=styles["Normal"], fontName=font,
+        fontSize=9, leading=13, textColor=GREY, spaceAfter=4 * mm))
+    styles.add(ParagraphStyle(name="SADH1", parent=styles["Heading1"], fontName=bold,
+        fontSize=15, leading=19, textColor=NAVY, spaceBefore=2 * mm, spaceAfter=4 * mm))
+    styles.add(ParagraphStyle(name="SADH2", parent=styles["Heading2"], fontName=bold,
+        fontSize=10.5, leading=14, textColor=NAVY, spaceBefore=3 * mm, spaceAfter=2 * mm))
+    styles.add(ParagraphStyle(name="SADBody", parent=styles["BodyText"], fontName=font,
+        fontSize=8.5, leading=12, textColor=colors.HexColor("#25313C"), spaceAfter=2 * mm))
+    styles.add(ParagraphStyle(name="SADSmall", parent=styles["BodyText"], fontName=font,
+        fontSize=7, leading=9, textColor=GREY))
+    styles.add(ParagraphStyle(name="SADCell", parent=styles["BodyText"], fontName=font,
+        fontSize=7, leading=9, wordWrap="CJK"))
+    styles.add(ParagraphStyle(name="SADCellHeader", parent=styles["BodyText"], fontName=bold,
+        fontSize=7, leading=9, textColor=colors.white))
+    return styles
+
+
+def _p(value, style):
+    text = "—" if value is None or (isinstance(value, float) and pd.isna(value)) else str(value)
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>")
+    return Paragraph(text, style)
+
+
+def _fmt(value, decimals=0):
+    if value is None or pd.isna(value):
+        return "—"
+    return f"{float(value):,.{decimals}f}"
+
+
+def _table(rows, styles, widths=None):
+    data = []
+    for i, row in enumerate(rows):
+        cell_style = styles["SADCellHeader"] if i == 0 else styles["SADCell"]
+        data.append([_p(v, cell_style) for v in row])
+    result = Table(data, colWidths=widths, repeatRows=1, hAlign="LEFT")
+    result.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), NAVY),
+        ("GRID", (0, 0), (-1, -1), 0.35, BORDER),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, LIGHT_BLUE]),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    return result
+
+
+def _bar_chart(labels, values, title, width=480, height=190):
+    drawing = Drawing(width, height)
+    drawing.add(String(4, height - 14, title, fontName="Helvetica-Bold", fontSize=9, fillColor=NAVY))
+    vals = [float(v or 0) for v in values]
+    if not labels or not vals:
+        drawing.add(String(4, height / 2, "Nu există suficiente date pentru grafic.", fontSize=8, fillColor=GREY))
+        return drawing
+    maximum = max(vals + [1])
+    left, right, bottom, top = 105, width - 12, 24, height - 33
+    row_h = (top - bottom) / max(1, len(labels))
+    bar_h = min(13, row_h * 0.62)
+    for i, (label, value) in enumerate(zip(labels, vals)):
+        y = top - (i + 1) * row_h + (row_h - bar_h) / 2
+        drawing.add(String(4, y + 2, str(label)[:20], fontSize=7, fillColor=GREY))
+        bar_w = (right - left) * max(0, value) / maximum
+        drawing.add(Polygon([left, y, left + bar_w, y, left + bar_w, y + bar_h, left, y + bar_h],
+                           fillColor=BLUE, strokeColor=BLUE))
+        drawing.add(String(min(left + bar_w + 4, right - 35), y + 2, _fmt(value, 1),
+                           fontSize=6.5, fillColor=GREY))
+    return drawing
+
+
+def _pie_chart(labels, values, title, width=470, height=190):
+    drawing = Drawing(width, height)
+    drawing.add(String(4, height - 14, title, fontName="Helvetica-Bold", fontSize=9, fillColor=NAVY))
+    vals = [max(0, float(v or 0)) for v in values]
+    if not vals or sum(vals) <= 0:
+        drawing.add(String(4, height / 2, "Nu există suficiente date pentru grafic.", fontSize=8, fillColor=GREY))
+        return drawing
+    pie = Pie()
+    pie.x, pie.y, pie.width, pie.height = 15, 5, 135, 135
+    pie.data, pie.labels, pie.slices.strokeWidth = vals, None, 0.5
+    palette = [NAVY, BLUE, GREEN, YELLOW, RED, colors.HexColor("#9B8AC4")]
+    for i in range(len(vals)):
+        pie.slices[i].fillColor = palette[i % len(palette)]
+    drawing.add(pie)
+    total = sum(vals)
+    for i, (label, value) in enumerate(zip(labels, vals)):
+        y = height - 38 - i * 18
+        drawing.add(Polygon([175, y - 2, 185, y - 2, 185, y + 8, 175, y + 8],
+                            fillColor=palette[i % len(palette)], strokeColor=palette[i % len(palette)]))
+        drawing.add(String(192, y, f"{str(label)[:32]} – {value:,.0f} ({value / total:.1%})",
+                          fontSize=7.5, fillColor=GREY))
+    return drawing
+
+
+def _line_chart(labels, values, title, width=480, height=180):
+    drawing = Drawing(width, height)
+    drawing.add(String(4, height - 14, title, fontName="Helvetica-Bold", fontSize=9, fillColor=NAVY))
+    vals = [float(v or 0) for v in values]
+    if len(vals) < 2:
+        drawing.add(String(4, height / 2, "Nu există suficiente perioade pentru grafic.", fontSize=8, fillColor=GREY))
+        return drawing
+    left, right, bottom, top = 42, width - 12, 28, height - 32
+    maximum, minimum = max(vals + [1]), min(vals + [0])
+    span = max(maximum - minimum, 1)
+    points = []
+    for i, value in enumerate(vals):
+        x = left + (right - left) * i / (len(vals) - 1)
+        y = bottom + (top - bottom) * (value - minimum) / span
+        points.append((x, y))
+    drawing.add(Line(left, bottom, right, bottom, strokeColor=BORDER))
+    for a, b in zip(points, points[1:]):
+        drawing.add(Line(a[0], a[1], b[0], b[1], strokeColor=BLUE, strokeWidth=1.8))
+    for i, (x, y) in enumerate(points):
+        drawing.add(String(max(left - 8, min(x - 9, right - 15)), bottom - 13,
+                           str(labels[i])[-7:], fontSize=5.8, fillColor=GREY))
+    return drawing
+
+
+def _geo_map_drawing(geography, width=480, height=250):
+    drawing = Drawing(width, height)
+    if not geography or not geography.get("disponibil"):
+        drawing.add(String(5, height / 2,
+            "Harta nu este disponibilă: nu există o sursă geografică validată.",
+            fontSize=8, fillColor=RED))
+        return drawing
+    geojson, table = geography["geojson"], geography["tabel"]
+    rates = {str(r.county_code).upper(): float(r.default_rate) for r in table.itertuples()}
+    max_rate = max(rates.values()) if rates else 1
+    all_points = []
+    for feature in geojson.get("features", []):
+        geom = feature.get("geometry") or {}
+        coords = geom.get("coordinates", [])
+        polygons = [coords] if geom.get("type") == "Polygon" else coords if geom.get("type") == "MultiPolygon" else []
+        for polygon in polygons:
+            if polygon and polygon[0]:
+                all_points.extend(polygon[0])
+    if not all_points:
+        drawing.add(String(5, height / 2, "GeoJSON-ul nu conține poligoane desenabile.", fontSize=8, fillColor=RED))
+        return drawing
+    xs, ys = [p[0] for p in all_points], [p[1] for p in all_points]
+    min_x, max_x, min_y, max_y = min(xs), max(xs), min(ys), max(ys)
+    pad = 12
+    scale = min((width - 2 * pad) / max(max_x - min_x, 1e-8),
+                (height - 2 * pad) / max(max_y - min_y, 1e-8))
+    for feature in geojson.get("features", []):
+        code = str(feature.get("properties", {}).get("code", "")).upper()
+        rate = rates.get(code)
+        if rate is None:
+            fill = colors.HexColor("#E2E6EA")
+        else:
+            ratio = min(1, rate / max(max_rate, 1e-8))
+            if ratio < 0.5:
+                t = ratio * 2
+                fill = colors.Color(
+                    GREEN.red + (YELLOW.red - GREEN.red) * t,
+                    GREEN.green + (YELLOW.green - GREEN.green) * t,
+                    GREEN.blue + (YELLOW.blue - GREEN.blue) * t)
+            else:
+                t = (ratio - 0.5) * 2
+                fill = colors.Color(
+                    YELLOW.red + (RED.red - YELLOW.red) * t,
+                    YELLOW.green + (RED.green - YELLOW.green) * t,
+                    YELLOW.blue + (RED.blue - YELLOW.blue) * t)
+        geom = feature.get("geometry") or {}
+        coords = geom.get("coordinates", [])
+        polygons = [coords] if geom.get("type") == "Polygon" else coords if geom.get("type") == "MultiPolygon" else []
+        for polygon in polygons:
+            if not polygon:
+                continue
+            points = []
+            for lon, lat in polygon[0]:
+                points.extend([pad + (lon - min_x) * scale, pad + (lat - min_y) * scale])
+            if len(points) >= 6:
+                drawing.add(Polygon(points, fillColor=fill, strokeColor=colors.white, strokeWidth=0.35))
+    drawing.add(String(5, 4, "Culoare = rău-platnici / total credite în județ.", fontSize=6.5, fillColor=GREY))
+    return drawing
+
+
+def _header_footer(canvas, doc):
+    canvas.saveState()
+    width, height = A4
+    canvas.setStrokeColor(BORDER)
+    canvas.line(18 * mm, height - 15 * mm, width - 18 * mm, height - 15 * mm)
+    canvas.setFont("Helvetica-Bold", 7)
+    canvas.setFillColor(NAVY)
+    canvas.drawString(18 * mm, height - 11 * mm, "SAD | RAPORT COMPLET – ANALIZA RISCULUI DE CREDIT")
+    canvas.setFont("Helvetica", 7)
+    canvas.setFillColor(GREY)
+    canvas.drawString(18 * mm, 10 * mm, "Raport generat automat din prototipul SAD")
+    canvas.drawRightString(width - 18 * mm, 10 * mm, f"Pagina {doc.page}")
+    canvas.restoreState()
+
+
+def generate_pdf(report: dict) -> bytes:
+    """Generează raportul PDF complet și întoarce conținutul binar."""
+    if not isinstance(report, dict):
+        raise TypeError("report trebuie să fie un dicționar build_report_data().")
+    styles, buffer = _styles(), BytesIO()
+    doc = BaseDocTemplate(
+        buffer, pagesize=A4, rightMargin=17 * mm, leftMargin=17 * mm,
+        topMargin=22 * mm, bottomMargin=18 * mm,
+        title="Raport complet – Analiza riscului de credit",
+        author="Sistem SAD – Asistarea deciziilor de creditare")
+    frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="normal")
+    doc.addPageTemplates([PageTemplate(id="report", frames=[frame], onPage=_header_footer)])
+    story = []
+    summary = report.get("summary") or {}
+    filters, parameters = report.get("filters") or {}, report.get("parameters") or {}
+    story.extend([Spacer(1, 12 * mm), Paragraph("Raport complet", styles["SADTitle"]),
+        Paragraph("Sistem de asistare a deciziilor privind acordarea creditelor persoanelor fizice",
+                  styles["SADSubtitle"])])
+    generated = report.get("generated_at")
+    generated_text = generated.strftime("%d.%m.%Y %H:%M") if generated else "—"
+    story.append(Paragraph(f"<b>Generat la:</b> {generated_text}", styles["SADBody"]))
+    story.append(Paragraph("Documentul reunește cele patru analize ale prototipului și secțiunea geografică, "
+                           "în măsura în care există date geografice validate.", styles["SADBody"]))
+    story.append(Paragraph("Rezumat executiv", styles["SADH1"]))
+    rate = summary.get("rata_neplata")
+    kpis = [
+        ["Indicator", "Valoare"],
+        ["Credite analizate", _fmt(summary.get("total_credite"))],
+        ["Rău-platnici", _fmt(summary.get("rau_platnici"))],
+        ["Rata de neplată", f"{rate:.1%}" if rate is not None else "—"],
+        ["Volum total creditat", f"{_fmt(summary.get('volum_total'))} $"],
+        ["Credit mediu", f"{_fmt(summary.get('credit_mediu'), 2)} $"],
+        ["Dobândă medie", f"{_fmt(summary.get('dobanda_medie'), 2)}%" if summary.get("dobanda_medie") is not None else "—"],
+    ]
+    story.append(_table(kpis, styles, [75 * mm, 80 * mm]))
+    if filters:
+        story.append(Paragraph("Filtre aplicate", styles["SADH2"]))
+        story.append(_table([["Filtru", "Selecție"]] + [[k, v] for k, v in filters.items()],
+                            styles, [70 * mm, 85 * mm]))
+    if parameters:
+        story.append(Paragraph("Parametrii analizelor", styles["SADH2"]))
+        story.append(_table([["Parametru", "Valoare"]] + [[k, v] for k, v in parameters.items()],
+                            styles, [85 * mm, 70 * mm]))
+    if summary.get("concluzii"):
+        story.append(Paragraph("Concluzii descriptive", styles["SADH2"]))
+        for conclusion in summary["concluzii"]:
+            story.append(Paragraph("• " + str(conclusion), styles["SADBody"]))
+
+    story.extend([PageBreak(), Paragraph("1. Ponderea tipurilor de credit", styles["SADH1"])])
+    pondere = report.get("credit_share")
+    if isinstance(pondere, pd.DataFrame) and not pondere.empty:
+        rows = [["Tip credit", "Număr credite", "Pondere (%)"]]
+        for row in pondere.itertuples(index=False, name=None):
+            rows.append([row[0], _fmt(row[2]), f"{float(row[3]):.2f}%"])
+        story.append(_table(rows, styles, [65 * mm, 42 * mm, 42 * mm]))
+        story.append(Spacer(1, 5 * mm))
+        story.append(_pie_chart(pondere.iloc[:, 0].astype(str).tolist(),
+                                pondere.iloc[:, 2].astype(float).tolist(),
+                                "Structura portofoliului după tipul creditului"))
+        story.append(_bar_chart(pondere.iloc[:, 0].astype(str).tolist(),
+                                pondere.iloc[:, 2].astype(float).tolist(),
+                                "Număr de credite pe tip"))
+    else:
+        story.append(Paragraph(report.get("mesaje", {}).get("credit_share", "Nu există date pentru această analiză."), styles["SADBody"]))
+
+    story.extend([PageBreak(), Paragraph("2. Analiza clienților rău-platnici", styles["SADH1"])])
+    delinquency = report.get("delinquency")
+    if delinquency:
+        indicators = delinquency.get("indicatori", {})
+        rows = [
+            ["Indicator", "Valoare"],
+            ["Clienți", _fmt(indicators.get("clienti"))],
+            ["Rău-platnici", _fmt(indicators.get("rau_platnici"))],
+            ["Rata de neplată", f"{indicators.get('rata_neplata', 0):.1f}%"],
+            ["Media generală", f"{indicators.get('rata_generala', 0):.1f}%"],
+            ["Diferență față de medie", f"{indicators.get('diferenta_pp', 0):+.1f} pp"],
+        ]
+        story.append(_table(rows, styles, [75 * mm, 80 * mm]))
+        for criterion, frame_data in delinquency.get("pe_criterii", {}).items():
+            if isinstance(frame_data, pd.DataFrame) and not frame_data.empty:
+                story.append(Paragraph(f"Rata de neplată după {criterion.lower()}", styles["SADH2"]))
+                table_rows = [list(frame_data.columns)]
+                table_rows.extend([
+                    [_fmt(v) if isinstance(v, (int, float)) else v for v in row]
+                    for row in frame_data.head(15).itertuples(index=False, name=None)])
+                story.append(_table(table_rows, styles))
+                if criterion == "Grad de risc":
+                    story.append(_bar_chart(frame_data.iloc[:, 0].astype(str).tolist(),
+                        frame_data.iloc[:, -1].astype(float).tolist(), "Rata de neplată pe grad de risc (%)"))
+    else:
+        story.append(Paragraph(report.get("mesaje", {}).get("delinquency", "Nu există date pentru această analiză."), styles["SADBody"]))
+
+    story.extend([PageBreak(), Paragraph("3. Evoluția volumului și prognoza", styles["SADH1"])])
+    volume = report.get("volume_forecast")
+    if volume:
+        story.append(Paragraph(
+            f"Indicator: {volume.get('indicator', '—')}. Granularitate: {volume.get('granularitate', '—')}. "
+            f"Direcție trend: {volume.get('directie', '—')}. R²: {float(volume.get('r_patrat', 0)):.3f}.",
+            styles["SADBody"]))
+        hist, forecast = volume.get("istoric"), volume.get("prognoza")
+        value_column = volume.get("coloana", "numar")
+        if isinstance(hist, pd.DataFrame) and not hist.empty:
+            rows = [["Perioadă", "Valoare reală", "Trend"]]
+            rows.extend([[r.Eticheta, _fmt(getattr(r, value_column)), _fmt(r.Trend)]
+                         for r in hist.itertuples()])
+            story.append(_table(rows, styles, [42 * mm, 50 * mm, 50 * mm]))
+            story.append(_line_chart(hist["Eticheta"].astype(str).tolist(),
+                                     hist[value_column].astype(float).tolist(), "Evoluția istorică"))
+        if isinstance(forecast, pd.DataFrame) and not forecast.empty:
+            rows = [["Perioadă", "Estimare", "Minim orientativ", "Maxim orientativ"]]
+            rows.extend([[r.Eticheta, _fmt(r.Estimare), _fmt(r.Minim), _fmt(r.Maxim)]
+                         for r in forecast.itertuples()])
+            story.append(Paragraph("Prognoza", styles["SADH2"]))
+            story.append(_table(rows, styles, [35 * mm, 40 * mm, 40 * mm, 40 * mm]))
+            story.append(_line_chart(forecast["Eticheta"].astype(str).tolist(),
+                                     forecast["Estimare"].astype(float).tolist(), "Estimarea perioadelor viitoare"))
+    else:
+        story.append(Paragraph(report.get("mesaje", {}).get("volume_forecast", "Nu există suficiente date pentru prognoză."), styles["SADBody"]))
+
+    story.extend([PageBreak(), Paragraph("4. Impactul modificării dobânzilor", styles["SADH1"])])
+    impact = report.get("interest_impact")
+    if impact:
+        rows = [
+            ["Indicator", "Scenariul"],
+            ["Rata medie actuală", f"{float(impact.get('rata_medie', 0)):.2f}%"],
+            ["Modificare dobândă", f"{float(impact.get('delta', 0)):+.1f} pp"],
+            ["Rata medie nouă", f"{float(impact.get('rata_noua', 0)):.2f}%"],
+            ["Elasticitate", _fmt(impact.get("elasticitate"), 1)],
+            ["Credite în baza de calcul", _fmt(impact.get("nr_baza"))],
+            ["Volum actual", f"{_fmt(impact.get('volum_baza'))} $"],
+            ["Volum estimat", f"{_fmt(impact.get('volum_nou'))} $"],
+            ["Variația cererii", f"{float(impact.get('variatie', 0)):+.1%}"],
+        ]
+        story.append(_table(rows, styles, [75 * mm, 80 * mm]))
+        groups = impact.get("pe_grup")
+        if isinstance(groups, pd.DataFrame) and not groups.empty:
+            story.append(Paragraph(f"Comparație pe grupuri – {impact.get('criteriu', '')}", styles["SADH2"]))
+            rows = [["Grup", "Volum actual", "Volum estimat", "Variație"]]
+            rows.extend([[r.grup, _fmt(r.volum), _fmt(r.volum_estimat), f"{float(r.variatie):+.1%}"]
+                         for r in groups.itertuples()])
+            story.append(_table(rows, styles, [45 * mm, 40 * mm, 40 * mm, 30 * mm]))
+            story.append(_bar_chart(groups["grup"].astype(str).tolist(),
+                                    groups["volum_estimat"].astype(float).tolist(),
+                                    "Volum estimat pe grupuri ($)"))
+        hist = impact.get("istoric")
+        if isinstance(hist, pd.DataFrame) and not hist.empty:
+            story.append(Paragraph("Cererea observată în funcție de nivelul dobânzii", styles["SADH2"]))
+            story.append(_line_chart([f"{float(v):.0f}%" for v in hist["Rata dobânzii (%)"]],
+                                     hist["Cerere (volum $)"].astype(float).tolist(),
+                                     "Cerere observată pe rata dobânzii"))
+    else:
+        story.append(Paragraph(report.get("mesaje", {}).get("interest_impact", "Nu există date pentru simulare."), styles["SADBody"]))
+
+    story.extend([PageBreak(), Paragraph("5. Distribuția geografică și cartodiagrame", styles["SADH1"])])
+    geography = report.get("geography") or {}
+    if geography.get("disponibil"):
+        story.append(Paragraph(str(geography.get("nota", "")), styles["SADBody"]))
+        story.append(_geo_map_drawing(geography))
+        geo_table = geography.get("tabel")
+        if isinstance(geo_table, pd.DataFrame) and not geo_table.empty:
+            rows = [["Județ", "Credite", "Rău-platnici", "Rata neplată", "Volum ($)"]]
+            rows.extend([[r.county_name, _fmt(r.loan_count), _fmt(r.bad_payers),
+                          f"{float(r.default_rate):.1%}", _fmt(r.total_volume)]
+                         for r in geo_table.itertuples()])
+            story.append(_table(rows, styles, [35 * mm, 27 * mm, 30 * mm, 28 * mm, 35 * mm]))
+        story.append(Paragraph(
+            "Notă: agregatele geografice provin dintr-o sursă independentă și nu sunt filtrate "
+            "după criteriile generale ale raportului.", styles["SADSmall"]))
+    else:
+        story.append(Paragraph(str(geography.get("nota") or
+            "Nu există o sursă geografică validată. Harta nu a fost generată."), styles["SADBody"]))
+        story.append(Paragraph(
+            "Nu au fost atribuite artificial județe înregistrărilor. Pentru a activa această secțiune "
+            "este necesară o sursă geografică validă și documentată.", styles["SADBody"]))
+
+    story.extend([Spacer(1, 5 * mm), Paragraph("Note metodologice și limitări", styles["SADH2"]),
+        Paragraph(
+            "Prognoza volumului este o extrapolare liniară a istoricului, nu o garanție a volumului viitor. "
+            "Simularea dobânzii utilizează un model cu elasticitate constantă și reprezintă un scenariu ipotetic. "
+            "Rezultatele descriu setul de date și nu demonstrează relații cauzale.", styles["SADSmall"])])
+    doc.build(story)
+    return buffer.getvalue()

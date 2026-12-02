@@ -24,6 +24,8 @@ Când o secțiune nu are date suficiente, valoarea ei este None și motivul apar
 """
 from datetime import datetime
 
+from module.geographic.geographic_data import load_geographic_data
+
 import streamlit as st
 
 from module.data_loader import INTERVALE_VENIT, TIPURI_CREDIT
@@ -157,11 +159,7 @@ def build_report_data(df, filtre, parametri):
         "delinquency": None,
         "volume_forecast": None,
         "interest_impact": None,
-        "geography": {
-            "disponibil": False,
-            "nota": "Componenta geografică este realizată de Studentul 2. "
-                    "Setul de date nu conține județul sau localitatea clienților.",
-        },
+        "geography": load_geographic_data(),
         "date_filtrate": df_f,
         "mesaje": mesaje,
     }
@@ -301,10 +299,18 @@ def panou_export(df):
             key="rap_excel",
         )
 
-        # Butonul PDF este realizat de Studentul 2, pe baza aceleiași structuri report_data
-        st.button(
-            "📄 Export PDF – raport complet", disabled=True, key="rap_pdf",
-            help="În lucru: generatorul PDF folosește aceeași structură report_data.",
+        from module.exports.pdf_export import generate_pdf
+
+        def construieste_pdf():
+            report = build_report_data(df, filtre, parametri)
+            return generate_pdf(report)
+
+        st.download_button(
+            "📄 Export PDF – raport complet",
+            data=construieste_pdf,
+            file_name=f"Raport_credite_PDF_{datetime.now():%Y-%m-%d_%H-%M}.pdf",
+            mime="application/pdf",
+            key="rap_pdf",
         )
 
     return filtre, parametri
