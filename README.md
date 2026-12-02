@@ -89,3 +89,29 @@ streamlit run main.py
 ```
 
 Comanda va deschide automat browserul tău, unde vei putea naviga prin meniurile laterale, explora grid-ul interactiv de date, aplica filtre și vizualiza graficele dinamice.
+
+---
+
+## Tema 2 – Exporturi și rapoarte
+
+Panoul global din sidebar oferă exportul raportului complet în Excel și PDF.
+Ambele exporturi folosesc aceeași structură calculată de `build_report_data()`,
+inclusiv distribuția geografică pe județe.
+
+Dataset-ul principal include `county` și `county_code`. Localizarea este
+sintetică, alocată determinist și ponderată după populația rezidentă provizorie
+INS 2026; nu reprezintă adresele reale ale clienților sau statistici oficiale
+de creditare. Limitele administrative din GeoJSON sunt reale și au atribuire
+CC BY-SA 4.0. Vezi [documentația geografică](data/GEOGRAPHY_DATA.md).
+
+Pentru PDF, aplicația încorporează un font TrueType cu suport pentru diacritice
+românești (DejaVu Sans pe Linux sau Arial/Calibri/Segoe UI pe Windows). Dacă nu
+este instalat niciunul dintre aceste fonturi, generatorul indică explicit
+dependența lipsă în loc să producă un PDF cu caractere lipsă.
+
+
+Foaia Excel „05 Geografie” include două cartodiagrame PNG generate local cu Pillow:
+- hartă de intensitate pentru rata de neplată;
+- hartă cu cercuri proporționale pentru numărul de credite.
+
+Acestea sunt imagini statice încorporate în workbook, nu Map Charts native editabile Excel.

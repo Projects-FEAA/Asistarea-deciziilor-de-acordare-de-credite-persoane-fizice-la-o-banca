@@ -24,6 +24,8 @@ Când o secțiune nu are date suficiente, valoarea ei este None și motivul apar
 """
 from datetime import datetime
 
+from module.geographic.geographic_data import build_geographic_data
+
 import streamlit as st
 
 from module.data_loader import INTERVALE_VENIT, TIPURI_CREDIT
@@ -157,11 +159,7 @@ def build_report_data(df, filtre, parametri):
         "delinquency": None,
         "volume_forecast": None,
         "interest_impact": None,
-        "geography": {
-            "disponibil": False,
-            "nota": "Componenta geografică este realizată de Studentul 2. "
-                    "Setul de date nu conține județul sau localitatea clienților.",
-        },
+        "geography": build_geographic_data(df_f),
         "date_filtrate": df_f,
         "mesaje": mesaje,
     }
@@ -274,14 +272,11 @@ def _rezumat(report, df_f):
 
 
 def panou_export(df):
-    """Panoul global din bara laterală: filtrele raportului și butoanele de export.
+    """Panoul global de export; generează fișierul numai când utilizatorul apasă butonul.
 
-    Se apelează din main.py, deci apare pe toate paginile aplicației.
-    Fișierul Excel se construiește abia când utilizatorul apasă butonul
-    (Streamlit apelează funcția dată ca `data` doar la click).
+    Nu calculează rapoartele și nu construiește fișiere la încărcarea aplicației.
+    Streamlit execută funcția transmisă la data doar la solicitarea descărcării.
     """
-    from module.exports.excel_export import generate_excel
-
     filtre, parametri = filtre_raport(df)
 
     with st.sidebar:
@@ -290,6 +285,8 @@ def panou_export(df):
         )
 
         def construieste_excel():
+            from module.exports.excel_export import generate_excel
+
             report = build_report_data(df, filtre, parametri)
             return generate_excel(report, include_date=include_date)
 
@@ -301,10 +298,18 @@ def panou_export(df):
             key="rap_excel",
         )
 
-        # Butonul PDF este realizat de Studentul 2, pe baza aceleiași structuri report_data
-        st.button(
-            "📄 Export PDF – raport complet", disabled=True, key="rap_pdf",
-            help="În lucru: generatorul PDF folosește aceeași structură report_data.",
+        def construieste_pdf():
+            from module.exports.pdf_export import generate_pdf
+
+            report = build_report_data(df, filtre, parametri)
+            return generate_pdf(report)
+
+        st.download_button(
+            "📄 Export PDF – raport complet",
+            data=construieste_pdf,
+            file_name=f"Raport_credite_PDF_{datetime.now():%Y-%m-%d_%H-%M}.pdf",
+            mime="application/pdf",
+            key="rap_pdf",
         )
 
     return filtre, parametri

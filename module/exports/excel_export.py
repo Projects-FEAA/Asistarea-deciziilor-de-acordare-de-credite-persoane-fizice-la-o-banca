@@ -13,11 +13,16 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.chart import BarChart, LineChart, PieChart, Reference
 from openpyxl.chart.label import DataLabelList
+from openpyxl.drawing.image import Image as ExcelImage
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
 from module.data_loader import TIPURI_CREDIT
 from module.exports import formatting as f
+from module.geographic.excel_maps import (
+    render_bubble_map_png,
+    render_choropleth_png,
+)
 
 FOI = {
     "rezumat": "00 Rezumat",
@@ -442,11 +447,15 @@ def _foaie_dobanda(ws, report):
 def _foaie_geografie(ws, report):
     f.titlu(ws, "5. Distribuția geografică")
     f.latimi(ws, {"A": 20, "B": 16, "C": 16, "D": 16, "E": 18})
-    geo = report["geography"]
+    ws.sheet_view.showGridLines = False
+    geo = report.get("geography") or {}
+
     if not geo.get("disponibil"):
         ws["A3"] = geo.get("nota", "Secțiunea geografică nu este disponibilă.")
         ws["A3"].font = Font(bold=True, color="C0392B")
-        f.nota(ws, "A4", "Foaia are structura pregătită; se completează când componenta geografică are date validate.")
+        f.nota(ws, "A4", "Hărțile și tabelul se completează când există date geografice valide.")
+        return
+
     f.antet(ws, 6, 1, ["Județ", "Număr credite", "Rău platnici", "Rata de neplată", "Volum creditat"])
     tabel = geo.get("tabel")
     if tabel is not None:
@@ -458,6 +467,24 @@ def _foaie_geografie(ws, report):
             ws.cell(row=r, column=4, value=f"=IF(B{r}>0,C{r}/B{r},0)").number_format = f.FMT_PCT
             ws.cell(row=r, column=5, value=float(rd[3])).number_format = f.FMT_USD
 
+    # Cartodiagramele sunt PNG-uri statice încorporate în workbook.
+    # Aceleași date filtrate și aceleași praguri sunt folosite de Excel și PDF.
+    thresholds = report.get("thresholds") or {}
+    for column in range(7, 24):
+        ws.column_dimensions[get_column_letter(column)].width = 12
+
+    choropleth = ExcelImage(BytesIO(render_choropleth_png(geo, thresholds)))
+    choropleth.width = 760
+    choropleth.height = 520
+    ws.add_image(choropleth, "G3")
+
+    bubbles = ExcelImage(BytesIO(render_bubble_map_png(geo, thresholds)))
+    bubbles.width = 760
+    bubbles.height = 520
+    ws.add_image(bubbles, "G31")
+
+    ws.freeze_panes = "A7"
+
 
 # ---------------------------------------------------------------------------
 # 06 – DATELE UTILIZATE (anexă pentru verificare)
@@ -466,7 +493,7 @@ def _foaie_date(ws, report):
     d = report["date_filtrate"]
     coloane = ["ID client", "Status", "Vârstă", "Venit anual", "Locuință", "Tipul creditului",
                "Grad de risc", "Suma creditului", "Dobândă", "Rata din venit", "Istoric neplată",
-               "Data acordării"]
+               "Data acordării", "Județ (sintetic)", "Cod județ"]
     f.antet(ws, 1, 1, coloane)
     for i, rd in enumerate(d.itertuples()):
         ws.append([
@@ -482,6 +509,8 @@ def _foaie_date(ws, report):
             rd.loan_percent_income,
             rd.cb_person_default_on_file,
             rd.loan_date.date(),
+            rd.county,
+            rd.county_code,
         ])
     ultim = len(d) + 1
     formate = {"D": f.FMT_USD, "H": f.FMT_USD, "I": f.FMT_PCT2, "J": "0%", "L": "dd.mm.yyyy"}
@@ -489,9 +518,9 @@ def _foaie_date(ws, report):
         for (c,) in ws.iter_rows(min_row=2, max_row=ultim, min_col=ord(col) - 64, max_col=ord(col) - 64):
             c.number_format = fmt
     f.latimi(ws, {get_column_letter(i + 1): l for i, l in
-                  enumerate([11, 15, 8, 13, 12, 20, 9, 15, 10, 12, 12, 13])})
+                  enumerate([11, 15, 8, 13, 12, 20, 9, 15, 10, 12, 12, 13, 22, 12])})
     ws.freeze_panes = "A2"
-    ws.auto_filter.ref = f"A1:L{ultim}"
+    ws.auto_filter.ref = f"A1:N{ultim}"
 
 
 # ---------------------------------------------------------------------------
