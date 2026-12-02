@@ -108,3 +108,10 @@ Pentru PDF, aplicația încorporează un font TrueType cu suport pentru diacriti
 românești (DejaVu Sans pe Linux sau Arial/Calibri/Segoe UI pe Windows). Dacă nu
 este instalat niciunul dintre aceste fonturi, generatorul indică explicit
 dependența lipsă în loc să producă un PDF cu caractere lipsă.
+
+
+Foaia Excel „05 Geografie” include două cartodiagrame PNG generate local cu Pillow:
+- hartă de intensitate pentru rata de neplată;
+- hartă cu cercuri proporționale pentru numărul de credite.
+
+Acestea sunt imagini statice încorporate în workbook, nu Map Charts native editabile Excel.
