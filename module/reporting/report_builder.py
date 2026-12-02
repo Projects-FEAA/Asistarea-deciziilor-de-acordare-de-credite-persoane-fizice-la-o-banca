@@ -271,15 +271,37 @@ def _rezumat(report, df_f):
     return rezumat
 
 
-def panou_export(df):
-    """Panoul global din bara laterală: filtrele raportului și butoanele de export.
+@st.cache_data(show_spinner=False, max_entries=4, ttl=900)
+def _cached_report_data(df, filtre, parametri):
+    """Calculează o singură dată raportul pentru aceeași combinație de date și filtre."""
+    return build_report_data(df, filtre, parametri)
 
-    Se apelează din main.py, deci apare pe toate paginile aplicației.
-    Fișierul Excel se construiește abia când utilizatorul apasă butonul
-    (Streamlit apelează funcția dată ca `data` doar la click).
-    """
+
+@st.cache_data(show_spinner=False, max_entries=4, ttl=900)
+def _cached_excel_export(df, filtre, parametri, include_date):
+    """Păstrează workbook-ul pregătit pentru a elimina timpul de generare de la click."""
     from module.exports.excel_export import generate_excel
 
+    report = _cached_report_data(df, filtre, parametri)
+    return generate_excel(report, include_date=include_date)
+
+
+@st.cache_data(show_spinner=False, max_entries=4, ttl=900)
+def _cached_pdf_export(df, filtre, parametri):
+    """Păstrează PDF-ul pregătit pentru a elimina timpul de generare de la click."""
+    from module.exports.pdf_export import generate_pdf
+
+    report = _cached_report_data(df, filtre, parametri)
+    return generate_pdf(report)
+
+
+def panou_export(df):
+    """Panoul global de export, cu fișiere pregătite și memorate în cache.
+
+    Fișierele sunt construite înainte de afișarea butoanelor și reutilizate
+    15 minute pentru aceeași combinație de dataset, filtre și parametri.
+    Astfel, apăsarea butonului descarcă direct bytes deja generați.
+    """
     filtre, parametri = filtre_raport(df)
 
     with st.sidebar:
@@ -287,27 +309,21 @@ def panou_export(df):
             "Include anexa cu datele filtrate (foaia 06)", value=True, key="rap_include_date"
         )
 
-        def construieste_excel():
-            report = build_report_data(df, filtre, parametri)
-            return generate_excel(report, include_date=include_date)
+        with st.spinner("Se pregătesc exporturile pentru filtrele selectate..."):
+            excel_bytes = _cached_excel_export(df, filtre, parametri, include_date)
+            pdf_bytes = _cached_pdf_export(df, filtre, parametri)
 
         st.download_button(
             "📊 Export Excel – raport complet",
-            data=construieste_excel,
+            data=excel_bytes,
             file_name=f"Raport_credite_Excel_{datetime.now():%Y-%m-%d_%H-%M}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             key="rap_excel",
         )
 
-        from module.exports.pdf_export import generate_pdf
-
-        def construieste_pdf():
-            report = build_report_data(df, filtre, parametri)
-            return generate_pdf(report)
-
         st.download_button(
             "📄 Export PDF – raport complet",
-            data=construieste_pdf,
+            data=pdf_bytes,
             file_name=f"Raport_credite_PDF_{datetime.now():%Y-%m-%d_%H-%M}.pdf",
             mime="application/pdf",
             key="rap_pdf",
