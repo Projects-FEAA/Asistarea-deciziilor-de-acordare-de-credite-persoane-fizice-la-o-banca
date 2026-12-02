@@ -23,3 +23,13 @@ proporționale pentru pagina geografică.
   National-Youth-Foundation/harta-romania-uat, licență CC BY-SA 4.0.
 
 Schema și metodologia sunt detaliate în `data/GEOGRAPHY_DATA.md`.
+
+
+## Cartodiagrame în Excel
+
+Foaia „05 Geografie” include două imagini PNG generate local cu Pillow:
+- hartă de intensitate a ratei de neplată;
+- hartă cu cercuri proporționale cu numărul de credite.
+
+Imaginile sunt statice în workbook (nu sunt Map Charts native editabile Excel).
+Ele folosesc același obiect geografic filtrat și aceleași praguri ca PDF-ul.
