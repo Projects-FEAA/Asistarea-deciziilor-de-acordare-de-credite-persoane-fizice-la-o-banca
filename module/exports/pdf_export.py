@@ -70,7 +70,7 @@ def _string(*args, **kwargs):
     """Text vectorial ReportLab cu fontul Unicode încorporat."""
     _register_fonts()
     kwargs.setdefault("fontName", FONT_REGULAR)
-    return _string(*args, **kwargs)
+    return String(*args, **kwargs)
 
 
 def _styles():
@@ -205,7 +205,11 @@ def _geo_map_drawing(geography, width=480, height=250):
             fontSize=8, fillColor=RED))
         return drawing
     geojson, table = geography["geojson"], geography["tabel"]
-    rates = {str(r.county_code).upper(): float(r.default_rate) for r in table.itertuples()}
+    rates = {
+        str(r.county_code).upper(): float(r.default_rate)
+        for r in table.itertuples()
+        if not pd.isna(r.default_rate)
+    }
     max_rate = max(rates.values()) if rates else 1
     all_points = []
     for feature in geojson.get("features", []):
@@ -451,7 +455,7 @@ def generate_pdf(report: dict) -> bytes:
         if isinstance(geo_table, pd.DataFrame) and not geo_table.empty:
             rows = [["Județ", "Credite", "Rău-platnici", "Rata neplată", "Volum ($)"]]
             rows.extend([[r.county_name, _fmt(r.loan_count), _fmt(r.bad_payers),
-                          f"{float(r.default_rate):.1%}", _fmt(r.total_volume)]
+                          f"{float(r.default_rate):.1%}" if not pd.isna(r.default_rate) else "—", _fmt(r.total_volume)]
                          for r in geo_table.itertuples()])
             story.append(_table(rows, styles, [35 * mm, 27 * mm, 30 * mm, 28 * mm, 35 * mm]))
         story.append(Paragraph(
