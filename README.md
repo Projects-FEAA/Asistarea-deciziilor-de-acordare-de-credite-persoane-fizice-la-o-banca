@@ -89,3 +89,18 @@ streamlit run main.py
 ```
 
 Comanda va deschide automat browserul tău, unde vei putea naviga prin meniurile laterale, explora grid-ul interactiv de date, aplica filtre și vizualiza graficele dinamice.
+
+---
+
+## Tema 2 – Exporturi și rapoarte
+
+Panoul global din sidebar oferă exportul raportului complet în Excel și PDF.
+Raportul PDF folosește aceeași structură de date ca exportul Excel, prin
+`build_report_data()`.
+
+Pentru componenta geografică sunt necesare fișierele opționale
+`data/credit_geography.csv` și `data/romania_counties.geojson`.
+Schema și regulile de validare sunt documentate în
+[`data/GEOGRAPHY_DATA.md`](data/GEOGRAPHY_DATA.md). Nu sunt atribuite artificial
+județe clienților; în absența unei surse validate, interfața și raportul explică
+de ce harta nu este disponibilă.
