@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from io import BytesIO
 from pathlib import Path
+from math import cos, radians
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -31,7 +32,11 @@ def _font(size: int, bold: bool = False):
                 return ImageFont.truetype(str(selected), size=size)
             except OSError:
                 pass
-    return ImageFont.load_default(size=size)
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        # Compatibilitate pentru versiunile Pillow care nu acceptă parametrul size.
+        return ImageFont.load_default()
 
 
 def _outer_rings(feature: dict):
@@ -57,15 +62,20 @@ def _projection(geojson: dict, bounds: tuple[int, int, int, int]):
     min_lon, max_lon = min(p[0] for p in points), max(p[0] for p in points)
     min_lat, max_lat = min(p[1] for p in points), max(p[1] for p in points)
     left, top, right, bottom = bounds
+
+    # Corectează diferența de scară dintre gradele de longitudine și latitudine.
+    longitude_scale = cos(radians((min_lat + max_lat) / 2))
+    min_x, max_x = min_lon * longitude_scale, max_lon * longitude_scale
     scale = min(
-        (right - left) / max(max_lon - min_lon, 1e-8),
+        (right - left) / max(max_x - min_x, 1e-8),
         (bottom - top) / max(max_lat - min_lat, 1e-8),
     )
-    map_width, map_height = (max_lon - min_lon) * scale, (max_lat - min_lat) * scale
+    map_width, map_height = (max_x - min_x) * scale, (max_lat - min_lat) * scale
     offset_x, offset_y = left + (right-left-map_width)/2, top + (bottom-top-map_height)/2
 
     def project(lon, lat):
-        return round(offset_x + (lon-min_lon)*scale), round(offset_y + (max_lat-lat)*scale)
+        x = float(lon) * longitude_scale
+        return round(offset_x + (x-min_x)*scale), round(offset_y + (max_lat-lat)*scale)
     return project
 
 
