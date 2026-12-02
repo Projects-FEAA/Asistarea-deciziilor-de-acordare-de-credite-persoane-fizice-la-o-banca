@@ -2,22 +2,24 @@
 
 ## Raport PDF
 `module/exports/pdf_export.py` expune funcția `generate_pdf(report_data) -> bytes`.
-Funcția consumă tabelele, seriile, filtrele și parametrii produși de
-`build_report_data()`; nu duplică logica statistică.
+PDF-ul include rezumat executiv, filtre, parametri și câte un capitol pentru
+fiecare dintre cele patru analize. Tabelele, graficele și harta sunt desenate
+vectorial, iar fontul Unicode este încorporat în PDF pentru diacritice.
 
-Raportul include rezumat executiv, filtre, parametri, concluzii descriptive și capitole
-pentru pondere, risc de neplată, evoluția volumului, impactul dobânzilor și geografie.
-Tabelele și graficele sunt randate în PDF. Secțiunea geografică devine hartă numai dacă
-sursa trece validarea.
+## Hărți și agregare
+`module/geographic/geographic_data.py` agregă câmpurile `county` și
+`county_code` din dataset-ul deja filtrat. Această structură este reutilizată
+în Excel și PDF. `module/geographic/maps.py` generează choropleth și cercuri
+proporționale pentru pagina geografică.
 
-## Hărți
-`module/geographic/geographic_data.py` validează CSV-ul agregat și GeoJSON-ul.
-`module/geographic/maps.py` generează choropleth și cercuri proporționale în aplicație.
-Pagina `pages/5_Distributie_Geografica.py` afișează hărțile și tabelul sursă.
+## Sursa geografică
+- Dataset principal cu 32.576 de înregistrări la momentul generării și cele două
+  coloane geografice demonstrative.
+- `data/credit_geography.csv`: agregare de verificare, 42 de rânduri județene.
+- `data/romania_counties.geojson`: 42 de poligoane administrative reale.
+- Localizarea înregistrărilor este sintetică, ponderată după populația rezidentă
+  provizorie INS 2026. Nu este o localizare reală a clienților.
+- Atribuire geometrii: geo-spatial.org / ANCPI / INS, mirror
+  National-Youth-Foundation/harta-romania-uat, licență CC BY-SA 4.0.
 
-Schema sursei este descrisă în `data/GEOGRAPHY_DATA.md`.
-
-## Limitare cunoscută
-CSV-ul principal nu conține câmp geografic. Acest PR implementează suportul tehnic și
-comportamentul corect în lipsa datelor, dar nu poate demonstra o cartodiagramă cu rezultate
-geografice reale până la furnizarea unei surse valide și documentate.
+Schema și metodologia sunt detaliate în `data/GEOGRAPHY_DATA.md`.

@@ -95,12 +95,16 @@ Comanda va deschide automat browserul tău, unde vei putea naviga prin meniurile
 ## Tema 2 – Exporturi și rapoarte
 
 Panoul global din sidebar oferă exportul raportului complet în Excel și PDF.
-Raportul PDF folosește aceeași structură de date ca exportul Excel, prin
-`build_report_data()`.
+Ambele exporturi folosesc aceeași structură calculată de `build_report_data()`,
+inclusiv distribuția geografică pe județe.
 
-Pentru componenta geografică sunt necesare fișierele opționale
-`data/credit_geography.csv` și `data/romania_counties.geojson`.
-Schema și regulile de validare sunt documentate în
-[`data/GEOGRAPHY_DATA.md`](data/GEOGRAPHY_DATA.md). Nu sunt atribuite artificial
-județe clienților; în absența unei surse validate, interfața și raportul explică
-de ce harta nu este disponibilă.
+Dataset-ul principal include `county` și `county_code`. Localizarea este
+sintetică, alocată determinist și ponderată după populația rezidentă provizorie
+INS 2026; nu reprezintă adresele reale ale clienților sau statistici oficiale
+de creditare. Limitele administrative din GeoJSON sunt reale și au atribuire
+CC BY-SA 4.0. Vezi [documentația geografică](data/GEOGRAPHY_DATA.md).
+
+Pentru PDF, aplicația încorporează un font TrueType cu suport pentru diacritice
+românești (DejaVu Sans pe Linux sau Arial/Calibri/Segoe UI pe Windows). Dacă nu
+este instalat niciunul dintre aceste fonturi, generatorul indică explicit
+dependența lipsă în loc să producă un PDF cu caractere lipsă.

@@ -28,29 +28,54 @@ GREY = colors.HexColor("#5A6B7B")
 BORDER = colors.HexColor("#D9E1EA")
 
 
+FONT_REGULAR = None
+FONT_BOLD = None
+
+
 def _register_fonts():
-    if "SAD-Regular" in pdfmetrics.getRegisteredFontNames():
+    """Încorporează un font TrueType cu suport complet pentru diacritice românești."""
+    global FONT_REGULAR, FONT_BOLD
+    registered = pdfmetrics.getRegisteredFontNames()
+    if "SAD-Regular" in registered and "SAD-Bold" in registered:
+        FONT_REGULAR, FONT_BOLD = "SAD-Regular", "SAD-Bold"
         return
-    import reportlab
-    root = Path(reportlab.__file__).parent / "fonts"
+
+    windows_fonts = Path("C:/Windows/Fonts")
     choices = [
-        (root / "Vera.ttf", root / "VeraBd.ttf"),
         (Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
          Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")),
-        (Path("C:/Windows/Fonts/arial.ttf"), Path("C:/Windows/Fonts/arialbd.ttf")),
+        (Path("/usr/local/share/fonts/DejaVuSans.ttf"),
+         Path("/usr/local/share/fonts/DejaVuSans-Bold.ttf")),
+        (windows_fonts / "arial.ttf", windows_fonts / "arialbd.ttf"),
+        (windows_fonts / "calibri.ttf", windows_fonts / "calibrib.ttf"),
+        (windows_fonts / "segoeui.ttf", windows_fonts / "segoeuib.ttf"),
+        (Path("/Library/Fonts/Arial.ttf"), Path("/Library/Fonts/Arial Bold.ttf")),
+        (Path("/Library/Fonts/Microsoft/Arial.ttf"), Path("/Library/Fonts/Microsoft/Arial Bold.ttf")),
     ]
     for regular, bold in choices:
-        if regular.exists():
+        if regular.is_file():
             pdfmetrics.registerFont(TTFont("SAD-Regular", str(regular)))
-            pdfmetrics.registerFont(TTFont("SAD-Bold", str(bold if bold.exists() else regular)))
+            pdfmetrics.registerFont(TTFont("SAD-Bold", str(bold if bold.is_file() else regular)))
             pdfmetrics.registerFontFamily("SAD-Regular", normal="SAD-Regular", bold="SAD-Bold")
+            FONT_REGULAR, FONT_BOLD = "SAD-Regular", "SAD-Bold"
             return
+
+    raise RuntimeError(
+        "Nu a fost găsit un font TrueType cu diacritice românești. "
+        "Instalați DejaVu Sans sau asigurați-vă că Arial este instalat."
+    )
+
+
+def _string(*args, **kwargs):
+    """Text vectorial ReportLab cu fontul Unicode încorporat."""
+    _register_fonts()
+    kwargs.setdefault("fontName", FONT_REGULAR)
+    return _string(*args, **kwargs)
 
 
 def _styles():
     _register_fonts()
-    font = "SAD-Regular" if "SAD-Regular" in pdfmetrics.getRegisteredFontNames() else "Helvetica"
-    bold = "SAD-Bold" if "SAD-Bold" in pdfmetrics.getRegisteredFontNames() else "Helvetica-Bold"
+    font, bold = FONT_REGULAR, FONT_BOLD
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(name="SADTitle", parent=styles["Title"], fontName=bold,
         fontSize=21, leading=26, textColor=NAVY, alignment=TA_LEFT, spaceAfter=8 * mm))
@@ -104,10 +129,10 @@ def _table(rows, styles, widths=None):
 
 def _bar_chart(labels, values, title, width=480, height=190):
     drawing = Drawing(width, height)
-    drawing.add(String(4, height - 14, title, fontName="Helvetica-Bold", fontSize=9, fillColor=NAVY))
+    drawing.add(_string(4, height - 14, title, fontName=FONT_BOLD, fontSize=9, fillColor=NAVY))
     vals = [float(v or 0) for v in values]
     if not labels or not vals:
-        drawing.add(String(4, height / 2, "Nu există suficiente date pentru grafic.", fontSize=8, fillColor=GREY))
+        drawing.add(_string(4, height / 2, "Nu există suficiente date pentru grafic.", fontSize=8, fillColor=GREY))
         return drawing
     maximum = max(vals + [1])
     left, right, bottom, top = 105, width - 12, 24, height - 33
@@ -115,21 +140,21 @@ def _bar_chart(labels, values, title, width=480, height=190):
     bar_h = min(13, row_h * 0.62)
     for i, (label, value) in enumerate(zip(labels, vals)):
         y = top - (i + 1) * row_h + (row_h - bar_h) / 2
-        drawing.add(String(4, y + 2, str(label)[:20], fontSize=7, fillColor=GREY))
+        drawing.add(_string(4, y + 2, str(label)[:20], fontSize=7, fillColor=GREY))
         bar_w = (right - left) * max(0, value) / maximum
         drawing.add(Polygon([left, y, left + bar_w, y, left + bar_w, y + bar_h, left, y + bar_h],
                            fillColor=BLUE, strokeColor=BLUE))
-        drawing.add(String(min(left + bar_w + 4, right - 35), y + 2, _fmt(value, 1),
+        drawing.add(_string(min(left + bar_w + 4, right - 35), y + 2, _fmt(value, 1),
                            fontSize=6.5, fillColor=GREY))
     return drawing
 
 
 def _pie_chart(labels, values, title, width=470, height=190):
     drawing = Drawing(width, height)
-    drawing.add(String(4, height - 14, title, fontName="Helvetica-Bold", fontSize=9, fillColor=NAVY))
+    drawing.add(_string(4, height - 14, title, fontName=FONT_BOLD, fontSize=9, fillColor=NAVY))
     vals = [max(0, float(v or 0)) for v in values]
     if not vals or sum(vals) <= 0:
-        drawing.add(String(4, height / 2, "Nu există suficiente date pentru grafic.", fontSize=8, fillColor=GREY))
+        drawing.add(_string(4, height / 2, "Nu există suficiente date pentru grafic.", fontSize=8, fillColor=GREY))
         return drawing
     pie = Pie()
     pie.x, pie.y, pie.width, pie.height = 15, 5, 135, 135
@@ -143,17 +168,17 @@ def _pie_chart(labels, values, title, width=470, height=190):
         y = height - 38 - i * 18
         drawing.add(Polygon([175, y - 2, 185, y - 2, 185, y + 8, 175, y + 8],
                             fillColor=palette[i % len(palette)], strokeColor=palette[i % len(palette)]))
-        drawing.add(String(192, y, f"{str(label)[:32]} – {value:,.0f} ({value / total:.1%})",
+        drawing.add(_string(192, y, f"{str(label)[:32]} – {value:,.0f} ({value / total:.1%})",
                           fontSize=7.5, fillColor=GREY))
     return drawing
 
 
 def _line_chart(labels, values, title, width=480, height=180):
     drawing = Drawing(width, height)
-    drawing.add(String(4, height - 14, title, fontName="Helvetica-Bold", fontSize=9, fillColor=NAVY))
+    drawing.add(_string(4, height - 14, title, fontName=FONT_BOLD, fontSize=9, fillColor=NAVY))
     vals = [float(v or 0) for v in values]
     if len(vals) < 2:
-        drawing.add(String(4, height / 2, "Nu există suficiente perioade pentru grafic.", fontSize=8, fillColor=GREY))
+        drawing.add(_string(4, height / 2, "Nu există suficiente perioade pentru grafic.", fontSize=8, fillColor=GREY))
         return drawing
     left, right, bottom, top = 42, width - 12, 28, height - 32
     maximum, minimum = max(vals + [1]), min(vals + [0])
@@ -167,7 +192,7 @@ def _line_chart(labels, values, title, width=480, height=180):
     for a, b in zip(points, points[1:]):
         drawing.add(Line(a[0], a[1], b[0], b[1], strokeColor=BLUE, strokeWidth=1.8))
     for i, (x, y) in enumerate(points):
-        drawing.add(String(max(left - 8, min(x - 9, right - 15)), bottom - 13,
+        drawing.add(_string(max(left - 8, min(x - 9, right - 15)), bottom - 13,
                            str(labels[i])[-7:], fontSize=5.8, fillColor=GREY))
     return drawing
 
@@ -175,7 +200,7 @@ def _line_chart(labels, values, title, width=480, height=180):
 def _geo_map_drawing(geography, width=480, height=250):
     drawing = Drawing(width, height)
     if not geography or not geography.get("disponibil"):
-        drawing.add(String(5, height / 2,
+        drawing.add(_string(5, height / 2,
             "Harta nu este disponibilă: nu există o sursă geografică validată.",
             fontSize=8, fillColor=RED))
         return drawing
@@ -191,7 +216,7 @@ def _geo_map_drawing(geography, width=480, height=250):
             if polygon and polygon[0]:
                 all_points.extend(polygon[0])
     if not all_points:
-        drawing.add(String(5, height / 2, "GeoJSON-ul nu conține poligoane desenabile.", fontSize=8, fillColor=RED))
+        drawing.add(_string(5, height / 2, "GeoJSON-ul nu conține poligoane desenabile.", fontSize=8, fillColor=RED))
         return drawing
     xs, ys = [p[0] for p in all_points], [p[1] for p in all_points]
     min_x, max_x, min_y, max_y = min(xs), max(xs), min(ys), max(ys)
@@ -242,9 +267,9 @@ def _geo_map_drawing(geography, width=480, height=250):
              legend_x + 9, legend_y + 7, legend_x, legend_y + 7],
             fillColor=color, strokeColor=color
         ))
-        drawing.add(String(legend_x + 13, legend_y, label, fontSize=6.2, fillColor=GREY))
+        drawing.add(_string(legend_x + 13, legend_y, label, fontSize=6.2, fillColor=GREY))
         legend_x += 142
-    drawing.add(String(5, 4, "Culoare = rău-platnici / total credite în județ; clasele sunt relative la valorile din set.",
+    drawing.add(_string(5, 4, "Culoare = rău-platnici / total credite în județ; clasele sunt relative la valorile din set.",
                        fontSize=6.5, fillColor=GREY))
     return drawing
 
@@ -254,13 +279,13 @@ def _header_footer(canvas, doc):
     width, height = A4
     canvas.setStrokeColor(BORDER)
     canvas.line(18 * mm, height - 15 * mm, width - 18 * mm, height - 15 * mm)
-    canvas.setFont("Helvetica-Bold", 7)
+    canvas.setFont(FONT_BOLD, 7)
     canvas.setFillColor(NAVY)
-    canvas.drawString(18 * mm, height - 11 * mm, "SAD | RAPORT COMPLET – ANALIZA RISCULUI DE CREDIT")
-    canvas.setFont("Helvetica", 7)
+    canvas.draw_string(18 * mm, height - 11 * mm, "SAD | RAPORT COMPLET – ANALIZA RISCULUI DE CREDIT")
+    canvas.setFont(FONT_REGULAR, 7)
     canvas.setFillColor(GREY)
-    canvas.drawString(18 * mm, 10 * mm, "Raport generat automat din prototipul SAD")
-    canvas.drawRightString(width - 18 * mm, 10 * mm, f"Pagina {doc.page}")
+    canvas.draw_string(18 * mm, 10 * mm, "Raport generat automat din prototipul SAD")
+    canvas.drawRight_string(width - 18 * mm, 10 * mm, f"Pagina {doc.page}")
     canvas.restoreState()
 
 

@@ -24,7 +24,7 @@ Când o secțiune nu are date suficiente, valoarea ei este None și motivul apar
 """
 from datetime import datetime
 
-from module.geographic.geographic_data import load_geographic_data
+from module.geographic.geographic_data import build_geographic_data
 
 import streamlit as st
 
@@ -159,7 +159,7 @@ def build_report_data(df, filtre, parametri):
         "delinquency": None,
         "volume_forecast": None,
         "interest_impact": None,
-        "geography": load_geographic_data(),
+        "geography": build_geographic_data(df_f),
         "date_filtrate": df_f,
         "mesaje": mesaje,
     }
