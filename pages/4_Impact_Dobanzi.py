@@ -1,14 +1,9 @@
 import streamlit as st
 import plotly.graph_objects as go
-import pandas as pd
 
-from module.data_loader import (
-    TIPURI_CREDIT, INTERVALE_VENIT, INTERVALE_VARSTA, limite_intervale, load_data,
-)
+from module.data_loader import load_data
 from module.filters import filtre_standard, aplica_filtre, opreste_daca_gol
-
-# Criteriile după care se poate grupa graficul cu bare
-CRITERII_GRUPARE = ["Tipul creditului", "Interval de vârstă", "Interval de venit"]
+from module.reporting.report_data import CRITERII_GRUPARE, calc_impact_dobanda
 
 df = load_data()
 
@@ -44,14 +39,18 @@ with st.container(border=True):
 df_valid = aplica_filtre(df.dropna(subset=['loan_int_rate']), alegeri).copy()
 opreste_daca_gol(df_valid, "Nu există credite pentru filtrele selectate.")
 
+# --- CALCULUL SIMULĂRII (în stratul comun) ---
+impact = calc_impact_dobanda(df_valid, delta, elast, criteriu)
+rata_medie = impact["rata_medie"]
+volum_baza = impact["volum_baza"]
+nr_baza = impact["nr_baza"]
+volum_nou = impact["volum_nou"]
+diferenta = impact["diferenta"]
+pe_grup = impact["pe_grup"]
+istoric = impact["istoric"]
+prognoza_df = impact["prognoza"]
+
 # --- CIFRELE PRINCIPALE ---
-rata_medie = df_valid['loan_int_rate'].mean()
-volum_baza = df_valid['loan_amnt'].sum()
-nr_baza = len(df_valid)
-
-volum_nou = volum_baza * ((rata_medie + delta) / rata_medie) ** elast
-diferenta = volum_nou - volum_baza
-
 m1, m2, m3 = st.columns(3)
 m1.metric("Rata medie actuală", f"{rata_medie:.2f}%")
 m2.metric("Rata medie nouă", f"{rata_medie + delta:.2f}%", f"{delta:+.1f} pp")
@@ -62,59 +61,6 @@ st.caption(
     f"Bază: {nr_baza:,} credite, volum {volum_baza:,.0f} \\$. "
     f"Cu o modificare de {delta:+.1f} pp și elasticitate {elast}, "
     f"cererea totală ar ajunge la ~{volum_nou:,.0f} \\$ ({diferenta / volum_baza:+.1%})."
-)
-
-# --- DATE: prognoza pe grupuri (pentru graficul cu bare) ---
-if criteriu == "Tipul creditului":
-    df_valid['grup'] = df_valid['loan_intent'].map(lambda x: TIPURI_CREDIT.get(x, x))
-elif criteriu == "Interval de vârstă":
-    df_valid['grup'] = pd.cut(
-        df_valid['person_age'],
-        bins=limite_intervale(INTERVALE_VARSTA),
-        labels=list(INTERVALE_VARSTA.keys()),
-        right=False,
-    )
-else:  # Interval de venit
-    df_valid['grup'] = pd.cut(
-        df_valid['person_income'],
-        bins=limite_intervale(INTERVALE_VENIT),
-        labels=list(INTERVALE_VENIT.keys()),
-        right=False,
-    )
-
-# observed=True: intervalele goale nu apar; rândurile fără grup (ex. venit lipsă) sunt ignorate
-pe_grup = (
-    df_valid.groupby('grup', observed=True)
-    .agg(volum=('loan_amnt', 'sum'), rata=('loan_int_rate', 'mean'))
-    .reset_index()
-)
-pe_grup['grup'] = pe_grup['grup'].astype(str)
-pe_grup['rata_noua'] = pe_grup['rata'] + delta
-pe_grup = pe_grup[pe_grup['rata_noua'] > 0]  # evităm rate noi <= 0
-pe_grup['volum_estimat'] = pe_grup['volum'] * (pe_grup['rata_noua'] / pe_grup['rata']) ** elast
-pe_grup['variatie'] = pe_grup['volum_estimat'] / pe_grup['volum'] - 1
-
-# Tipurile de credit se sortează după volum; intervalele rămân în ordinea lor naturală
-if criteriu == "Tipul creditului":
-    pe_grup = pe_grup.sort_values('volum', ascending=False)
-
-# --- DATE: trend observat (pe fiecare punct procentual de dobândă) + prognoză ---
-df_valid['rata_rotunjita'] = df_valid['loan_int_rate'].round()
-istoric = (
-    df_valid.groupby('rata_rotunjita')['loan_amnt']
-    .sum()
-    .reset_index()
-    .rename(columns={'rata_rotunjita': 'Rata dobânzii (%)', 'loan_amnt': 'Cerere (volum $)'})
-    .sort_values('Rata dobânzii (%)')
-)
-istoric = istoric[istoric['Rata dobânzii (%)'] > 0]
-
-prognoza_df = istoric.copy()
-prognoza_df['Rata nouă (%)'] = prognoza_df['Rata dobânzii (%)'] + delta
-prognoza_df = prognoza_df[prognoza_df['Rata nouă (%)'] > 0]
-prognoza_df['Cerere estimată ($)'] = (
-    prognoza_df['Cerere (volum $)']
-    * (prognoza_df['Rata nouă (%)'] / prognoza_df['Rata dobânzii (%)']) ** elast
 )
 
 # --- GRAFICE una lângă alta ---

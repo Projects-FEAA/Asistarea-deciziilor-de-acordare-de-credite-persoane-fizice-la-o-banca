@@ -3,6 +3,7 @@ import plotly.express as px
 
 from module.data_loader import load_data
 from module.filters import filtre_standard, aplica_filtre, opreste_daca_gol
+from module.reporting.report_data import calc_pondere_credite
 
 df = load_data()
 
@@ -16,12 +17,9 @@ alegeri = filtre_standard(df, "c1")
 df_f = aplica_filtre(df, alegeri)
 opreste_daca_gol(df_f, "Nu există înregistrări care să corespundă filtrelor selectate.")
 
-# --- AGREGAREA DATELOR ---
-pondere_df = df_f['loan_intent'].value_counts().reset_index()
-pondere_df.columns = ['Destinație Credit', 'Număr Credite']
-
+# --- AGREGAREA DATELOR (calculul se face în stratul comun) ---
+pondere_df = calc_pondere_credite(df_f)
 total_credite = pondere_df['Număr Credite'].sum()
-pondere_df['Procent (%)'] = (pondere_df['Număr Credite'] / total_credite * 100).round(2)
 
 # --- CIFRA PRINCIPALĂ ---
 st.metric("Total credite (filtrate)", f"{total_credite:,}")

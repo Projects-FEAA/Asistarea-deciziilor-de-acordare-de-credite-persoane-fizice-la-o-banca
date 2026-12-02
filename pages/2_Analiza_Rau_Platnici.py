@@ -4,6 +4,7 @@ import pandas as pd
 
 from module.data_loader import load_data
 from module.filters import filtre_standard, aplica_filtre, opreste_daca_gol
+from module.reporting.report_data import CRITERII_RISC, calc_indicatori_risc, calc_risc_pe_categorii
 
 df = load_data()
 
@@ -17,10 +18,11 @@ alegeri = filtre_standard(df, "c2")
 df_f = aplica_filtre(df, alegeri)
 opreste_daca_gol(df_f, "Nu există clienți care să corespundă filtrelor selectate.")
 
-# --- CIFRELE PRINCIPALE ---
-rata_generala = df['loan_status'].mean() * 100
-rata_neplata = df_f['loan_status'].mean() * 100
-diferenta = rata_neplata - rata_generala
+# --- CIFRELE PRINCIPALE (calculul se face în stratul comun) ---
+risc = calc_indicatori_risc(df_f, df)
+rata_generala = risc["rata_generala"]
+rata_neplata = risc["rata_neplata"]
+diferenta = risc["diferenta_pp"]
 
 if abs(diferenta) >= 0.05:
     text_diferenta = f"{diferenta:+.1f} pp față de medie"
@@ -28,39 +30,26 @@ else:
     text_diferenta = None
 
 col1, col2, col3 = st.columns(3)
-col1.metric("Clienți", f"{len(df_f):,}")
-col2.metric("Rău platnici", f"{int(df_f['loan_status'].sum()):,}")
+col1.metric("Clienți", f"{risc['clienti']:,}")
+col2.metric("Rău platnici", f"{risc['rau_platnici']:,}")
 col3.metric("Rata de neplată", f"{rata_neplata:.1f}%", text_diferenta, delta_color="inverse")
 
 # --- ANALIZA PE CATEGORII ---
 st.divider()
 
-criterii = {
-    "Grad de risc": "loan_grade",
-    "Tipul creditului": "loan_intent",
-    "Statutul locuinței": "person_home_ownership",
-    "Istoric de neplată": "cb_person_default_on_file",
-}
-
 s1, s2 = st.columns(2)
 with s1:
-    criteriu_ales = st.selectbox("Împarte clienții după:", list(criterii.keys()), key="c2_criteriu")
+    criteriu_ales = st.selectbox("Împarte clienții după:", list(CRITERII_RISC.keys()), key="c2_criteriu")
 with s2:
     tip_chart = st.selectbox(
         "Tipul de grafic:",
         ["Bar Chart", "Bare 100% (Bun vs. Rău platnic)", "Treemap"],
         key="c2_chart",
     )
-coloana = criterii[criteriu_ales]
+coloana = CRITERII_RISC[criteriu_ales]
 
-analiza = df_f.groupby(coloana).agg(
-    numar_clienti=('loan_status', 'count'),
-    rau_platnici=('loan_status', 'sum'),
-    rata_neplata=('loan_status', 'mean'),
-).reset_index()
-analiza['rata_neplata'] = (analiza['rata_neplata'] * 100).round(1)
-analiza = analiza.sort_values('rata_neplata', ascending=False)
-analiza.columns = [criteriu_ales, 'Clienți', 'Rău platnici', 'Rata de neplată (%)']
+# Tabelul pe categorii (calculul se face în stratul comun)
+analiza = calc_risc_pe_categorii(df_f, coloana, criteriu_ales)
 
 # Ordinea categoriilor pe grafic: cea mai riscantă sus
 ordine_categorii = list(analiza[criteriu_ales])[::-1]

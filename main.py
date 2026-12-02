@@ -1,5 +1,8 @@
 import streamlit as st
 
+from module.data_loader import load_data
+from module.reporting.report_builder import panou_export
+
 st.set_page_config(page_title="Sistem Asistare Decizii Credite", layout="wide")
 
 # Titlu deasupra navigării din bara laterală
@@ -26,4 +29,8 @@ pagina = st.navigation([
     st.Page("pages/3_Evolutie_Volum.py", title="3. Evoluție Volum"),
     st.Page("pages/4_Impact_Dobanzi.py", title="4. Impact Dobânzi"),
 ])
+# Panoul global „Raport complet” din bara laterală (filtre raport + export Excel / PDF).
+# Este desenat aici, în main.py, ca să fie disponibil indiferent de pagina deschisă.
+panou_export(load_data())
+
 pagina.run()

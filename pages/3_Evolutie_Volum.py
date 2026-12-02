@@ -1,22 +1,9 @@
 import streamlit as st
 import plotly.graph_objects as go
-import pandas as pd
-import numpy as np
 
 from module.data_loader import load_data
 from module.filters import filtre_standard, aplica_filtre, opreste_daca_gol
-
-# Ce putem estima: "nume afișat": (coloana din tabel, formatul numărului, ce scriem după număr)
-INDICATORI = {
-    "Număr de credite": ("numar", ",.0f", ""),
-    "Valoare totală ($)": ("suma", ",.0f", " $"),
-}
-
-# Cum grupăm datele: "nume afișat": (codul pandas, cum îi spunem la plural)
-GRANULARITATE = {
-    "Lună": ("M", "luni"),
-    "Trimestru": ("Q", "trimestre"),
-}
+from module.reporting.report_data import INDICATORI_VOLUM, GRANULARITATE, MIN_PERIOADE_TREND, calc_prognoza_volum
 
 df = load_data()
 
@@ -42,7 +29,7 @@ with st.container(border=True):
 
     p1, p2 = st.columns(2)
     with p1:
-        indicator = st.selectbox("Ce estimăm:", list(INDICATORI.keys()), key="c3_indicator")
+        indicator = st.selectbox("Ce estimăm:", list(INDICATORI_VOLUM.keys()), key="c3_indicator")
     with p2:
         granularitate = st.selectbox("Grupează pe:", list(GRANULARITATE.keys()), key="c3_gran")
 
@@ -56,61 +43,29 @@ with st.container(border=True):
             key="c3_chart",
         )
 
-coloana, format_nr, sufix = INDICATORI[indicator]
+coloana, format_nr, sufix = INDICATORI_VOLUM[indicator]
 cod_perioada, plural = GRANULARITATE[granularitate]
 
 # --- APLICAREA FILTRELOR ---
 df_f = aplica_filtre(df[luna_credit.between(perioada[0], perioada[1])], alegeri)
 opreste_daca_gol(df_f, "Nu există credite care să corespundă filtrelor selectate.")
 
-# --- ISTORICUL: totalul pe fiecare perioadă ---
-istoric = df_f.groupby(df_f['loan_date'].dt.to_period(cod_perioada)).agg(
-    numar=('loan_amnt', 'count'),
-    suma=('loan_amnt', 'sum'),
-)
+# --- ISTORIC, TREND ȘI PROGNOZĂ (calculul se face în stratul comun) ---
+rezultat = calc_prognoza_volum(df_f, perioada, cod_perioada, coloana, orizont)
 
-# Ne asigurăm că apar toate perioadele, inclusiv cele fără credite (cu 0)
-prima = pd.Period(perioada[0], 'M').asfreq(cod_perioada)
-ultima = pd.Period(perioada[1], 'M').asfreq(cod_perioada)
-toate_perioadele = pd.period_range(prima, ultima, freq=cod_perioada)
-istoric = istoric.reindex(toate_perioadele, fill_value=0)
-istoric = istoric.rename_axis('Perioada').reset_index()
-
-if len(istoric) < 3:
-    st.warning(f"Pentru a estima trendul sunt necesare cel puțin 3 {plural} de istoric. Mărește perioada.")
+if rezultat is None:
+    st.warning(f"Pentru a estima trendul sunt necesare cel puțin {MIN_PERIOADE_TREND} {plural} de istoric. Mărește perioada.")
     st.stop()
 
-# --- TRENDUL: cea mai potrivită linie dreaptă prin punctele din trecut ---
-x = np.arange(len(istoric))              # 0, 1, 2, ... (numărul perioadei)
-y = istoric[coloana]                     # valorile reale
-panta, start = np.polyfit(x, y, 1)       # linia: valoare = start + panta * x
-istoric['Trend'] = start + panta * x
-
-# Cât de mult se abat valorile reale de la linie, în medie
-abatere = (y - istoric['Trend']).std()
-
-# --- PROGNOZA: prelungim linia în viitor ---
-x_viitor = np.arange(len(istoric), len(istoric) + orizont)
-ultima_perioada = istoric['Perioada'].iloc[-1]
-
-prognoza = pd.DataFrame({
-    'Perioada': [ultima_perioada + i for i in range(1, orizont + 1)],
-    'Estimare': start + panta * x_viitor,
-})
-prognoza['Estimare'] = prognoza['Estimare'].clip(lower=0)
-prognoza['Minim'] = (prognoza['Estimare'] - 2 * abatere).clip(lower=0)
-prognoza['Maxim'] = prognoza['Estimare'] + 2 * abatere
-
-# Perioadele ca text, pentru grafic: "2024-01", "2024Q1" ...
-istoric['Eticheta'] = istoric['Perioada'].astype(str)
-prognoza['Eticheta'] = prognoza['Perioada'].astype(str)
+istoric = rezultat["istoric"]
+prognoza = rezultat["prognoza"]
+panta = rezultat["panta"]
+media_istorica = rezultat["media_istorica"]
+estimare_urmatoare = rezultat["estimare_urmatoare"]
+total_estimat = rezultat["total_estimat"]
+diferenta = rezultat["diferenta_pct"]
 
 # --- CIFRELE PRINCIPALE ---
-media_istorica = y.mean()
-estimare_urmatoare = prognoza['Estimare'].iloc[0]
-total_estimat = prognoza['Estimare'].sum()
-diferenta = (estimare_urmatoare / media_istorica - 1) * 100 if media_istorica > 0 else 0
-
 col1, col2, col3 = st.columns(3)
 col1.metric(f"Media istorică pe {granularitate.lower()}", f"{media_istorica:{format_nr}}{sufix}")
 col2.metric(
@@ -121,12 +76,11 @@ col2.metric(
 col3.metric(f"Total estimat ({orizont} {plural})", f"{total_estimat:{format_nr}}{sufix}")
 
 # Interpretarea trendului, în cuvinte
-if abs(panta) < 0.005 * media_istorica:
-    directie = "aproximativ **constant**"
-elif panta > 0:
-    directie = "**în creștere**"
-else:
-    directie = "**în scădere**"
+directie = {
+    "constant": "aproximativ **constant**",
+    "creștere": "**în creștere**",
+    "scădere": "**în scădere**",
+}[rezultat["directie"]]
 st.caption(
     f"Trendul este {directie}: în medie {panta:+,.1f}{sufix} pe {granularitate.lower()}. "
     f"Zona colorată arată intervalul în care este probabil să se afle valoarea reală."

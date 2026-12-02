@@ -47,7 +47,9 @@ def load_data():
     
     # Transformăm coloana sintetică în format datetime pentru a facilita 
     # graficele de trend și filtrările pe ani/luni din celelalte module
-    df['loan_date'] = pd.to_datetime(df['loan_date'])
+    # Datele din CSV sunt scrise zi-lună-an (ex. 04-02-21 = 4 februarie 2021).
+    # Fără format explicit, pandas le citește lună-zi-an și inversează ziua cu luna.
+    df['loan_date'] = pd.to_datetime(df['loan_date'], format='%d-%m-%y')
     
     # Opțional: putem redenumi valorile din loan_status pentru a arăta mai bine în grid și grafice
     df['loan_status_label'] = df['loan_status'].map({0: 'Bun Platnic', 1: 'Rău Platnic'})
