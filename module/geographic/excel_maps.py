@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from io import BytesIO
 from pathlib import Path
-from math import cos, radians
+from math import cos, isnan, radians
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -99,7 +99,8 @@ def _lookup(table):
         code = str(row.county_code).strip().upper()
         value = row.default_rate
         try:
-            rates[code] = None if value is None else float(value)
+            numeric_rate = None if value is None else float(value)
+            rates[code] = None if numeric_rate is None or isnan(numeric_rate) else numeric_rate
         except (TypeError, ValueError):
             rates[code] = None
         counts[code] = max(0, int(row.loan_count))
