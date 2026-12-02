@@ -285,11 +285,11 @@ def _header_footer(canvas, doc):
     canvas.line(18 * mm, height - 15 * mm, width - 18 * mm, height - 15 * mm)
     canvas.setFont(FONT_BOLD, 7)
     canvas.setFillColor(NAVY)
-    canvas.draw_string(18 * mm, height - 11 * mm, "SAD | RAPORT COMPLET – ANALIZA RISCULUI DE CREDIT")
+    canvas.drawString(18 * mm, height - 11 * mm, "SAD | RAPORT COMPLET – ANALIZA RISCULUI DE CREDIT")
     canvas.setFont(FONT_REGULAR, 7)
     canvas.setFillColor(GREY)
-    canvas.draw_string(18 * mm, 10 * mm, "Raport generat automat din prototipul SAD")
-    canvas.drawRight_string(width - 18 * mm, 10 * mm, f"Pagina {doc.page}")
+    canvas.drawString(18 * mm, 10 * mm, "Raport generat automat din prototipul SAD")
+    canvas.drawRightString(width - 18 * mm, 10 * mm, f"Pagina {doc.page}")
     canvas.restoreState()
 
 
