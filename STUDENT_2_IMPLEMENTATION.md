@@ -13,7 +13,7 @@ vectorial, iar fontul Unicode este încorporat în PDF pentru diacritice.
 proporționale pentru pagina geografică.
 
 ## Sursa geografică
-- Dataset principal cu 32.576 de înregistrări la momentul generării și cele două
+- Dataset principal cu 32.575 de înregistrări la momentul generării și cele două
   coloane geografice demonstrative.
 - `data/credit_geography.csv`: agregare de verificare, 42 de rânduri județene.
 - `data/romania_counties.geojson`: 42 de poligoane administrative reale.
