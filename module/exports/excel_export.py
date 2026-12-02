@@ -466,7 +466,7 @@ def _foaie_date(ws, report):
     d = report["date_filtrate"]
     coloane = ["ID client", "Status", "Vârstă", "Venit anual", "Locuință", "Tipul creditului",
                "Grad de risc", "Suma creditului", "Dobândă", "Rata din venit", "Istoric neplată",
-               "Data acordării"]
+               "Data acordării", "Județ (sintetic)", "Cod județ"]
     f.antet(ws, 1, 1, coloane)
     for i, rd in enumerate(d.itertuples()):
         ws.append([
@@ -482,6 +482,8 @@ def _foaie_date(ws, report):
             rd.loan_percent_income,
             rd.cb_person_default_on_file,
             rd.loan_date.date(),
+            rd.county,
+            rd.county_code,
         ])
     ultim = len(d) + 1
     formate = {"D": f.FMT_USD, "H": f.FMT_USD, "I": f.FMT_PCT2, "J": "0%", "L": "dd.mm.yyyy"}
@@ -489,9 +491,9 @@ def _foaie_date(ws, report):
         for (c,) in ws.iter_rows(min_row=2, max_row=ultim, min_col=ord(col) - 64, max_col=ord(col) - 64):
             c.number_format = fmt
     f.latimi(ws, {get_column_letter(i + 1): l for i, l in
-                  enumerate([11, 15, 8, 13, 12, 20, 9, 15, 10, 12, 12, 13])})
+                  enumerate([11, 15, 8, 13, 12, 20, 9, 15, 10, 12, 12, 13, 22, 12])})
     ws.freeze_panes = "A2"
-    ws.auto_filter.ref = f"A1:L{ultim}"
+    ws.auto_filter.ref = f"A1:N{ultim}"
 
 
 # ---------------------------------------------------------------------------
