@@ -228,7 +228,24 @@ def _geo_map_drawing(geography, width=480, height=250):
                 points.extend([pad + (lon - min_x) * scale, pad + (lat - min_y) * scale])
             if len(points) >= 6:
                 drawing.add(Polygon(points, fillColor=fill, strokeColor=colors.white, strokeWidth=0.35))
-    drawing.add(String(5, 4, "Culoare = rău-platnici / total credite în județ.", fontSize=6.5, fillColor=GREY))
+    # Legendă: interpretarea culorilor este relativă la intervalul observat în setul de județe.
+    legend_y = height - 12
+    legend_items = [
+        (GREEN, "Rată mai redusă"),
+        (YELLOW, "Rată intermediară"),
+        (RED, "Rată mai ridicată"),
+    ]
+    legend_x = 8
+    for color, label in legend_items:
+        drawing.add(Polygon(
+            [legend_x, legend_y - 2, legend_x + 9, legend_y - 2,
+             legend_x + 9, legend_y + 7, legend_x, legend_y + 7],
+            fillColor=color, strokeColor=color
+        ))
+        drawing.add(String(legend_x + 13, legend_y, label, fontSize=6.2, fillColor=GREY))
+        legend_x += 142
+    drawing.add(String(5, 4, "Culoare = rău-platnici / total credite în județ; clasele sunt relative la valorile din set.",
+                       fontSize=6.5, fillColor=GREY))
     return drawing
 
 
