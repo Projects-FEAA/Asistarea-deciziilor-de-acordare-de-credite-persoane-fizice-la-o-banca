@@ -11,18 +11,13 @@ deci cifrele sunt aceleași ca în aplicație. În fișier:
 from io import BytesIO
 
 from openpyxl import Workbook
-from openpyxl.chart import BarChart, LineChart, PieChart, Reference
+from openpyxl.chart import BarChart, LineChart, PieChart, ScatterChart, Reference
 from openpyxl.chart.label import DataLabelList
-from openpyxl.drawing.image import Image as ExcelImage
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
 from module.data_loader import TIPURI_CREDIT
 from module.exports import formatting as f
-from module.geographic.excel_maps import (
-    render_bubble_map_png,
-    render_choropleth_png,
-)
 
 FOI = {
     "rezumat": "00 Rezumat",
@@ -459,34 +454,59 @@ def _foaie_geografie(ws, report):
         f.nota(ws, "A4", "Hărțile și tabelul se completează când există date geografice valide.")
         return
 
-    f.antet(ws, 6, 1, ["Județ", "Număr credite", "Rău platnici", "Rata de neplată", "Volum creditat"])
+    f.antet(ws, 6, 1, [
+        "Județ", "Număr credite", "Rău platnici", "Rata de neplată",
+        "Volum creditat", "Pondere în total", "Longitudine", "Latitudine",
+    ])
     tabel = geo.get("tabel")
     if tabel is not None:
         for i, rd in enumerate(tabel.itertuples(index=False)):
             r = 7 + i
-            ws.cell(row=r, column=1, value=rd[0])
-            ws.cell(row=r, column=2, value=int(rd[1])).number_format = f.FMT_INT
-            ws.cell(row=r, column=3, value=int(rd[2])).number_format = f.FMT_INT
+            ws.cell(row=r, column=1, value=rd.county_name)
+            ws.cell(row=r, column=2, value=int(rd.loan_count)).number_format = f.FMT_INT
+            ws.cell(row=r, column=3, value=int(rd.bad_payers)).number_format = f.FMT_INT
             ws.cell(row=r, column=4, value=f"=IF(B{r}>0,C{r}/B{r},0)").number_format = f.FMT_PCT
-            ws.cell(row=r, column=5, value=float(rd[3])).number_format = f.FMT_USD
+            ws.cell(row=r, column=5, value=float(rd.total_volume)).number_format = f.FMT_USD
+            ws.cell(row=r, column=6, value=f"=IF(SUM($B$7:$B$48)>0,B{r}/SUM($B$7:$B$48),0)").number_format = f.FMT_PCT
+            ws.cell(row=r, column=7, value=float(rd.longitude))
+            ws.cell(row=r, column=8, value=float(rd.latitude))
 
-    # Cartodiagramele sunt PNG-uri statice încorporate în workbook.
-    # Aceleași date filtrate și aceleași praguri sunt folosite de Excel și PDF.
-    thresholds = report.get("thresholds") or {}
-    for column in range(7, 24):
-        ws.column_dimensions[get_column_letter(column)].width = 12
+    # Grafic Excel nativ, construit din coordonatele și valorile din tabel.
+    # Nu este o imagine: modificarea datelor din tabel actualizează seriile graficului.
+    for col, width in {"A": 22, "B": 16, "C": 16, "D": 17, "E": 20, "F": 18,
+                       "G": 14, "H": 14}.items():
+        ws.column_dimensions[col].width = width
+    ws.column_dimensions["G"].hidden = True
+    ws.column_dimensions["H"].hidden = True
 
-    choropleth = ExcelImage(BytesIO(render_choropleth_png(geo, thresholds)))
-    choropleth.width = 760
-    choropleth.height = 520
-    ws.add_image(choropleth, "G3")
-
-    bubbles = ExcelImage(BytesIO(render_bubble_map_png(geo, thresholds)))
-    bubbles.width = 760
-    bubbles.height = 520
-    ws.add_image(bubbles, "G31")
+    harta = ScatterChart()
+    harta.title = "Distribuția geografică a creditelor pe județe"
+    harta.style = 13
+    harta.x_axis.title = "Longitudine"
+    harta.y_axis.title = "Latitudine"
+    harta.x_axis.scaling.min = 20
+    harta.x_axis.scaling.max = 30
+    harta.y_axis.scaling.min = 43
+    harta.y_axis.scaling.max = 49
+    harta.height, harta.width = 16, 25
+    harta.legend = None
+    harta.scatterStyle = "marker"
+    harta.marker.symbol = "circle"
+    harta.marker.size = 9
+    xvalues = Reference(ws, min_col=7, min_row=7, max_row=48)
+    yvalues = Reference(ws, min_col=8, min_row=7, max_row=48)
+    harta.add_data(yvalues, titles_from_data=False)
+    harta.set_categories(xvalues)
+    if harta.series:
+        harta.series[0].graphicalProperties.line.noFill = True
+        harta.series[0].marker.symbol = "circle"
+        harta.series[0].marker.size = 9
+        harta.series[0].graphicalProperties.solidFill = "2F75B5"
+    harta.display_blanks = "gap"
+    ws.add_chart(harta, "J3")
 
     ws.freeze_panes = "A7"
+    ws.auto_filter.ref = "A6:H48"
 
 
 # ---------------------------------------------------------------------------
