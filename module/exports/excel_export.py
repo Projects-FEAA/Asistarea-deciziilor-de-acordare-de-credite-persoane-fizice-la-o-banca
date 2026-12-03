@@ -13,16 +13,11 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.chart import BarChart, LineChart, PieChart, Reference
 from openpyxl.chart.label import DataLabelList
-from openpyxl.drawing.image import Image as ExcelImage
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
 from module.data_loader import TIPURI_CREDIT
 from module.exports import formatting as f
-from module.geographic.excel_maps import (
-    render_bubble_map_png,
-    render_choropleth_png,
-)
 
 FOI = {
     "rezumat": "00 Rezumat",
@@ -56,6 +51,8 @@ def generate_excel(report, include_date=True):
         "dobanda": _foaie_dobanda(foi["dobanda"], report),
     }
     _foaie_geografie(foi["geografie"], report)
+    if report.get("geography", {}).get("disponibil"):
+        _foaie_sursa_harti(wb, report)
     if include_date:
         _foaie_date(foi["date"], report)
     _foaie_rezumat(foi["rezumat"], report, adrese, include_date)
@@ -68,7 +65,14 @@ def generate_excel(report, include_date=True):
 
     buffer = BytesIO()
     wb.save(buffer)
-    return buffer.getvalue()
+    xlsx_bytes = buffer.getvalue()
+
+    if report.get("geography", {}).get("disponibil"):
+        from module.exports.excel_map_chart import add_native_map_charts
+
+        xlsx_bytes = add_native_map_charts(xlsx_bytes)
+
+    return xlsx_bytes
 
 
 def _fara_date(ws, report, cheie, rand=4):
@@ -448,8 +452,12 @@ def _foaie_dobanda(ws, report):
 # 05 – GEOGRAFIE (completată de Studentul 2)
 # ---------------------------------------------------------------------------
 def _foaie_geografie(ws, report):
-    f.titlu(ws, "5. Distribuția geografică")
-    f.latimi(ws, {"A": 20, "B": 16, "C": 16, "D": 16, "E": 18})
+    f.titlu(
+        ws,
+        "5. Distribuția geografică",
+        "Ratele și ponderile sunt calculate din datele filtrate; hărțile Excel sunt conectate la tabelul de mai jos.",
+    )
+    f.latimi(ws, {"A": 24, "B": 14, "C": 16, "D": 16, "E": 16, "F": 20, "G": 16})
     ws.sheet_view.showGridLines = False
     geo = report.get("geography") or {}
 
@@ -459,34 +467,62 @@ def _foaie_geografie(ws, report):
         f.nota(ws, "A4", "Hărțile și tabelul se completează când există date geografice valide.")
         return
 
-    f.antet(ws, 6, 1, ["Județ", "Număr credite", "Rău platnici", "Rata de neplată", "Volum creditat"])
+    f.antet(
+        ws,
+        6,
+        1,
+        ["Județ", "Țară", "Număr credite", "Rău platnici", "Rata de neplată", "Volum creditat", "Pondere credite"],
+    )
     tabel = geo.get("tabel")
     if tabel is not None:
         for i, rd in enumerate(tabel.itertuples(index=False)):
             r = 7 + i
-            ws.cell(row=r, column=1, value=rd[0])
-            ws.cell(row=r, column=2, value=int(rd[1])).number_format = f.FMT_INT
-            ws.cell(row=r, column=3, value=int(rd[2])).number_format = f.FMT_INT
-            ws.cell(row=r, column=4, value=f"=IF(B{r}>0,C{r}/B{r},0)").number_format = f.FMT_PCT
-            ws.cell(row=r, column=5, value=float(rd[3])).number_format = f.FMT_USD
+            ws.cell(row=r, column=1, value=rd.county_name)
+            ws.cell(row=r, column=2, value="Romania")
+            ws.cell(row=r, column=3, value=int(rd.loan_count)).number_format = f.FMT_INT
+            ws.cell(row=r, column=4, value=int(rd.bad_payers)).number_format = f.FMT_INT
+            ws.cell(row=r, column=5, value=f'=IF(C{r}>0,D{r}/C{r},"")').number_format = f.FMT_PCT
+            ws.cell(row=r, column=6, value=float(rd.total_volume)).number_format = f.FMT_USD
+            ws.cell(row=r, column=7, value=f"=IF($C$49>0,C{r}/$C$49,0)").number_format = f.FMT_PCT
 
-    # Cartodiagramele sunt PNG-uri statice încorporate în workbook.
-    # Aceleași date filtrate și aceleași praguri sunt folosite de Excel și PDF.
-    thresholds = report.get("thresholds") or {}
-    for column in range(7, 24):
-        ws.column_dimensions[get_column_letter(column)].width = 12
-
-    choropleth = ExcelImage(BytesIO(render_choropleth_png(geo, thresholds)))
-    choropleth.width = 760
-    choropleth.height = 520
-    ws.add_image(choropleth, "G3")
-
-    bubbles = ExcelImage(BytesIO(render_bubble_map_png(geo, thresholds)))
-    bubbles.width = 760
-    bubbles.height = 520
-    ws.add_image(bubbles, "G31")
-
+        prim, ultim, total = 7, 48, 49
+        ws.cell(row=total, column=1, value="Total")
+        ws.cell(row=total, column=3, value=f"=SUM(C{prim}:C{ultim})").number_format = f.FMT_INT
+        ws.cell(row=total, column=4, value=f"=SUM(D{prim}:D{ultim})").number_format = f.FMT_INT
+        ws.cell(row=total, column=5, value=f'=IF(C{total}>0,D{total}/C{total},"")').number_format = f.FMT_PCT
+        ws.cell(row=total, column=6, value=f"=SUM(F{prim}:F{ultim})").number_format = f.FMT_USD
+        ws.cell(row=total, column=7, value=f"=SUM(G{prim}:G{ultim})").number_format = f.FMT_PCT
+        f.borduri(ws, prim, ultim, 1, 7)
+        f.rand_total(ws, total, 1, 7)
+        f.nuante_volum(ws, f"C{prim}:C{ultim}")
+        f.nuante_volum(ws, f"G{prim}:G{ultim}")
     ws.freeze_panes = "A7"
+
+
+def _foaie_sursa_harti(wb, report):
+    """Tabele auxiliare cu formule către foaia Geografie, folosite de Map Charts Excel."""
+    geo = report.get("geography") or {}
+    tabel = geo.get("tabel")
+    if tabel is None or tabel.empty:
+        return
+
+    ws = wb.create_sheet("_MapData")
+    ws.sheet_state = "veryHidden"
+    ws.append(["County", "Country", "Default rate"])
+    ws.append(["County", "Country", "Credit share"])
+
+    # Două intervale separate, astfel încât fiecare Map Chart să aibă
+    # două câmpuri geografice (județ + țară) și o singură valoare numerică.
+    for i in range(len(tabel)):
+        source_row = 7 + i
+        map_row = 2 + i
+        ws.cell(row=map_row, column=1, value=f"='{FOI['geografie']}'!A{source_row}")
+        ws.cell(row=map_row, column=2, value=f"='{FOI['geografie']}'!B{source_row}")
+        ws.cell(row=map_row, column=3, value=f"='{FOI['geografie']}'!E{source_row}")
+
+        ws.cell(row=map_row, column=5, value=f"='{FOI['geografie']}'!A{source_row}")
+        ws.cell(row=map_row, column=6, value=f"='{FOI['geografie']}'!B{source_row}")
+        ws.cell(row=map_row, column=7, value=f"='{FOI['geografie']}'!G{source_row}")
 
 
 # ---------------------------------------------------------------------------
