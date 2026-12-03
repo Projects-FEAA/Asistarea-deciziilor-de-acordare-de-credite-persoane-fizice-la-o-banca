@@ -594,7 +594,6 @@ def _foaie_rezumat(ws, report, adrese, include_date):
         ws.merge_cells(start_row=rand, start_column=2, end_row=rand, end_column=5)
         cell = ws.cell(row=rand, column=2, value=text)
         cell.alignment = Alignment(wrap_text=True, vertical="top")
-        cell.row = rand
         # Merged cells do not auto-fit in Excel; estimate a readable row height.
         wrapped_lines = max(1, (len(text) + 99) // 100)
         ws.row_dimensions[rand].height = max(22, wrapped_lines * 17)
