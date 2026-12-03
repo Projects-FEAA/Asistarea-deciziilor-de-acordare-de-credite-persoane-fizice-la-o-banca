@@ -106,9 +106,9 @@ def add_native_map_charts(xlsx_bytes: bytes) -> bytes:
             chart_object.Placement = XL_MOVE_AND_SIZE
 
             chart = chart_object.Chart
-            chart.ChartType = XL_REGION_MAP
-            chart.SetSourceData(Source=spec["source"], PlotBy=XL_COLUMNS)
             chart.PlotVisibleOnly = False
+            chart.SetSourceData(spec["source"], XL_COLUMNS)
+            chart.ChartType = XL_REGION_MAP
             chart.HasTitle = True
             chart.ChartTitle.Text = spec["title"]
             chart.HasLegend = True
