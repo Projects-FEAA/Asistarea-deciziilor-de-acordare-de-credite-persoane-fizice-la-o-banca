@@ -534,11 +534,12 @@ def generate_pdf(report: dict) -> bytes:
         story.append(_geo_map_drawing(geography))
         geo_table = geography.get("tabel")
         if isinstance(geo_table, pd.DataFrame) and not geo_table.empty:
-            rows = [["Județ", "Credite", "Rău-platnici", "Rata neplată", "Volum ($)"]]
+            rows = [["Județ", "Credite", "Rău-platnici", "Rata", "Pondere", "Volum ($)"]]
             rows.extend([[r.county_name, _fmt(r.loan_count), _fmt(r.bad_payers),
-                          f"{float(r.default_rate):.1%}" if not pd.isna(r.default_rate) else "—", _fmt(r.total_volume)]
+                          f"{float(r.default_rate):.1%}" if not pd.isna(r.default_rate) else "—",
+                          f"{float(r.credit_share):.2%}", _fmt(r.total_volume)]
                          for r in geo_table.itertuples()])
-            story.append(_table(rows, styles, [35 * mm, 27 * mm, 30 * mm, 28 * mm, 35 * mm]))
+            story.append(_table(rows, styles, [31 * mm, 22 * mm, 24 * mm, 22 * mm, 22 * mm, 32 * mm]))
     else:
         story.append(Paragraph(str(geography.get("nota") or
             "Nu există o sursă geografică validată. Harta nu a fost generată."), styles["SADBody"]))
