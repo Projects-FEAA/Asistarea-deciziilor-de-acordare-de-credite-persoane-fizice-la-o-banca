@@ -459,14 +459,6 @@ def _foaie_geografie(ws, report):
         f.nota(ws, "A4", "Hărțile și tabelul se completează când există date geografice valide.")
         return
 
-    # Localizarea clienților este sintetică: o spunem explicit, deasupra tabelului
-    ws.merge_cells("A3:E4")
-    ws["A3"] = geo.get("nota", "")
-    ws["A3"].font = Font(bold=True, size=9, color="C0392B")
-    ws["A3"].alignment = Alignment(wrap_text=True, vertical="top")
-    ws.row_dimensions[3].height = 45
-    ws.row_dimensions[4].height = 45
-
     f.antet(ws, 6, 1, ["Județ", "Număr credite", "Rău platnici", "Rata de neplată", "Volum creditat"])
     tabel = geo.get("tabel")
     if tabel is not None:
@@ -504,7 +496,7 @@ def _foaie_date(ws, report):
     d = report["date_filtrate"]
     coloane = ["ID client", "Status", "Vârstă", "Venit anual", "Locuință", "Tipul creditului",
                "Grad de risc", "Suma creditului", "Dobândă", "Rata din venit", "Istoric neplată",
-               "Data acordării", "Județ (sintetic)", "Cod județ"]
+               "Data acordării", "Județ", "Cod județ"]
     f.antet(ws, 1, 1, coloane)
     for i, rd in enumerate(d.itertuples()):
         ws.append([
