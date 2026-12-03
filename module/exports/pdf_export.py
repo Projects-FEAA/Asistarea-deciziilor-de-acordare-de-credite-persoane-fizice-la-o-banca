@@ -531,7 +531,6 @@ def generate_pdf(report: dict) -> bytes:
     story.extend([PageBreak(), Paragraph("5. Distribuția geografică și cartodiagrame", styles["SADH1"])])
     geography = report.get("geography") or {}
     if geography.get("disponibil"):
-        story.append(Paragraph(str(geography.get("nota", "")), styles["SADSmall"]))
         story.append(_geo_map_drawing(geography))
         geo_table = geography.get("tabel")
         if isinstance(geo_table, pd.DataFrame) and not geo_table.empty:
@@ -548,8 +547,6 @@ def generate_pdf(report: dict) -> bytes:
         Paragraph(
             "Prognoza volumului este o extrapolare liniară a istoricului, nu o garanție a volumului viitor. "
             "Simularea dobânzii utilizează un model cu elasticitate constantă și reprezintă un scenariu ipotetic. "
-            "Rezultatele descriu setul de date și nu demonstrează relații cauzale. "
-            "Județele clienților sunt atribuite sintetic (ponderat după populație), doar pentru demonstrarea "
-            "cartodiagramelor; formele județelor provin din limite administrative reale.", styles["SADSmall"])])
+            "Rezultatele descriu setul de date și nu demonstrează relații cauzale.", styles["SADSmall"])])
     doc.build(story)
     return buffer.getvalue()
