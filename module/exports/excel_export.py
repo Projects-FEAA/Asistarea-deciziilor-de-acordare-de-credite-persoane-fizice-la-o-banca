@@ -12,6 +12,7 @@ from io import BytesIO
 
 from openpyxl import Workbook
 from openpyxl.chart import BarChart, LineChart, PieChart, ScatterChart, Reference
+from openpyxl.chart.series_factory import SeriesFactory
 from openpyxl.chart.label import DataLabelList
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
@@ -491,17 +492,15 @@ def _foaie_geografie(ws, report):
     harta.height, harta.width = 16, 25
     harta.legend = None
     harta.scatterStyle = "marker"
-    harta.marker.symbol = "circle"
-    harta.marker.size = 9
+    harta.visible_cells_only = False
     xvalues = Reference(ws, min_col=7, min_row=7, max_row=48)
     yvalues = Reference(ws, min_col=8, min_row=7, max_row=48)
-    harta.add_data(yvalues, titles_from_data=False)
-    harta.set_categories(xvalues)
-    if harta.series:
-        harta.series[0].graphicalProperties.line.noFill = True
-        harta.series[0].marker.symbol = "circle"
-        harta.series[0].marker.size = 9
-        harta.series[0].graphicalProperties.solidFill = "2F75B5"
+    serie = SeriesFactory(yvalues, xvalues, title="Județe")
+    serie.graphicalProperties.line.noFill = True
+    serie.marker.symbol = "circle"
+    serie.marker.size = 9
+    serie.graphicalProperties.solidFill = "2F75B5"
+    harta.series.append(serie)
     harta.display_blanks = "gap"
     ws.add_chart(harta, "J3")
 
