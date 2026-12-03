@@ -386,6 +386,9 @@ def _foaie_dobanda(ws, report):
         ws.cell(row=r, column=6, value=f"=E{r}/B{r}-1").number_format = f.FMT_PCT_SEMN
         ws.cell(row=r, column=7, value=f.formula_directie(f"F{r}"))
     total = ultim + 1
+    # Totalul general folosește aceeași agregare ca suma scenariilor pe grupuri.
+    ws["C11"] = f"=E{total}"
+    ws["C11"].number_format = f.FMT_USD
     ws.cell(row=total, column=1, value="Total grupuri")
     ws.cell(row=total, column=2, value=f"=SUM(B{prim}:B{ultim})").number_format = f.FMT_USD
     ws.cell(row=total, column=5, value=f"=SUM(E{prim}:E{ultim})").number_format = f.FMT_USD
@@ -587,7 +590,14 @@ def _foaie_rezumat(ws, report, adrese, include_date):
     f.sectiune(ws, f"B{rand}", "Concluzii")
     rand += 1
     for propozitie in s.get("concluzii", []):
-        ws.cell(row=rand, column=2, value=f"• {propozitie}").alignment = Alignment(wrap_text=False)
+        text = f"• {propozitie}"
+        ws.merge_cells(start_row=rand, start_column=2, end_row=rand, end_column=5)
+        cell = ws.cell(row=rand, column=2, value=text)
+        cell.alignment = Alignment(wrap_text=True, vertical="top")
+        cell.row = rand
+        # Merged cells do not auto-fit in Excel; estimate a readable row height.
+        wrapped_lines = max(1, (len(text) + 99) // 100)
+        ws.row_dimensions[rand].height = max(22, wrapped_lines * 17)
         rand += 1
 
     # Legenda
