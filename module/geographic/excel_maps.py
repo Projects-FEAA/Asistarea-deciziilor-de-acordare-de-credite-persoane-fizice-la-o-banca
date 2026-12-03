@@ -139,8 +139,6 @@ def _legend(draw, thresholds):
         draw.rounded_rectangle((x, 745, x+34, 773), radius=5, fill=color)
         draw.text((x+45, 747), label, font=regular, fill=TEXT)
         x += 310
-    draw.text((70, 790), "Date sintetice pentru demonstrație · culoarea reprezintă rata de neplată",
-              font=regular, fill=MUTED)
 
 
 def _to_png(image):
