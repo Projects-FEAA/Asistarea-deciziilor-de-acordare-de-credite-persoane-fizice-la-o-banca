@@ -14,7 +14,6 @@ from pathlib import Path
 
 XL_REGION_MAP = 140
 XL_COLUMNS = 2
-XL_CALCULATION_AUTOMATIC = -4105
 XL_SHEET_VERY_HIDDEN = 2
 XL_MOVE_AND_SIZE = 1
 
@@ -58,7 +57,6 @@ def add_native_map_charts(xlsx_bytes: bytes) -> bytes:
         excel.ScreenUpdating = False
         excel.EnableEvents = False
         excel.AskToUpdateLinks = False
-        excel.Calculation = XL_CALCULATION_AUTOMATIC
 
         workbook = excel.Workbooks.Open(
             Filename=str(temp_path),
