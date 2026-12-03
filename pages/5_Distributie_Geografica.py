@@ -14,8 +14,6 @@ if not geography["disponibil"]:
     st.error(geography["nota"])
     st.stop()
 
-st.caption("Date demonstrative · localizare sintetică pe județe.")
-
 df = geography["tabel"]
 loans = int(df["loan_count"].sum())
 bad = int(df["bad_payers"].sum())
