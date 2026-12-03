@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+from math import ceil, isfinite
 from pathlib import Path
 
 import pandas as pd
@@ -13,7 +14,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
-    BaseDocTemplate, Frame, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
+    BaseDocTemplate, Frame, KeepTogether, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
 )
 from reportlab.graphics.shapes import Drawing, Line, Polygon, String
 from reportlab.graphics.charts.piecharts import Pie
@@ -176,24 +177,46 @@ def _pie_chart(labels, values, title, width=470, height=190):
 def _line_chart(labels, values, title, width=480, height=180):
     drawing = Drawing(width, height)
     drawing.add(_string(4, height - 14, title, fontName=FONT_BOLD, fontSize=9, fillColor=NAVY))
-    vals = [float(v or 0) for v in values]
-    if len(vals) < 2:
+
+    # Ignorăm valorile lipsă sau infinite, păstrând eticheta corespunzătoare.
+    valid = []
+    for label, value in zip(labels, values):
+        try:
+            numeric = float(value)
+        except (TypeError, ValueError):
+            continue
+        if isfinite(numeric):
+            valid.append((str(label), numeric))
+
+    if len(valid) < 2:
         drawing.add(_string(4, height / 2, "Nu există suficiente perioade pentru grafic.", fontSize=8, fillColor=GREY))
         return drawing
+
+    chart_labels = [item[0] for item in valid]
+    vals = [item[1] for item in valid]
     left, right, bottom, top = 42, width - 12, 28, height - 32
-    maximum, minimum = max(vals + [1]), min(vals + [0])
-    span = max(maximum - minimum, 1)
+    minimum, maximum = min(vals), max(vals)
+    span = maximum - minimum
     points = []
     for i, value in enumerate(vals):
         x = left + (right - left) * i / (len(vals) - 1)
-        y = bottom + (top - bottom) * (value - minimum) / span
+        y = (bottom + top) / 2 if span == 0 else bottom + (top - bottom) * (value - minimum) / span
         points.append((x, y))
+
     drawing.add(Line(left, bottom, right, bottom, strokeColor=BORDER))
     for a, b in zip(points, points[1:]):
         drawing.add(Line(a[0], a[1], b[0], b[1], strokeColor=BLUE, strokeWidth=1.8))
-    for i, (x, y) in enumerate(points):
-        drawing.add(_string(max(left - 8, min(x - 9, right - 15)), bottom - 13,
-                           str(labels[i])[-7:], fontSize=5.8, fillColor=GREY))
+
+    # Maximum 7 etichete pe axa X, pentru a evita suprapunerea lunilor.
+    tick_step = max(1, ceil((len(chart_labels) - 1) / 6))
+    tick_indices = set(range(0, len(chart_labels), tick_step))
+    tick_indices.add(len(chart_labels) - 1)
+    for i in sorted(tick_indices):
+        x, _ = points[i]
+        label = chart_labels[i]
+        label_width = pdfmetrics.stringWidth(label, FONT_REGULAR, 6)
+        label_x = max(2, min(x - label_width / 2, width - label_width - 2))
+        drawing.add(_string(label_x, bottom - 13, label, fontSize=6, fillColor=GREY))
     return drawing
 
 
@@ -373,12 +396,20 @@ def generate_pdf(report: dict) -> bytes:
         story.append(_table(rows, styles, [75 * mm, 80 * mm]))
         for criterion, frame_data in delinquency.get("pe_criterii", {}).items():
             if isinstance(frame_data, pd.DataFrame) and not frame_data.empty:
-                story.append(Paragraph(f"Rata de neplată după {criterion.lower()}", styles["SADH2"]))
-                table_rows = [list(frame_data.columns)]
-                table_rows.extend([
-                    [_fmt(v) if isinstance(v, (int, float)) else v for v in row]
-                    for row in frame_data.head(15).itertuples(index=False, name=None)])
-                story.append(_table(table_rows, styles))
+                columns = list(frame_data.columns)
+                table_rows = [columns]
+                for row in frame_data.head(15).itertuples(index=False, name=None):
+                    formatted_row = []
+                    for column, value in zip(columns, row):
+                        if isinstance(value, (int, float)) and "rata de neplată" in str(column).casefold():
+                            formatted_row.append(f"{float(value):.1f}")
+                        else:
+                            formatted_row.append(_fmt(value) if isinstance(value, (int, float)) else value)
+                    table_rows.append(formatted_row)
+                story.append(KeepTogether([
+                    Paragraph(f"Rata de neplată după {criterion.lower()}", styles["SADH2"]),
+                    _table(table_rows, styles),
+                ]))
                 if criterion == "Grad de risc":
                     story.append(_bar_chart(frame_data.iloc[:, 0].astype(str).tolist(),
                         frame_data.iloc[:, -1].astype(float).tolist(), "Rata de neplată pe grad de risc (%)"))
@@ -449,7 +480,6 @@ def generate_pdf(report: dict) -> bytes:
     story.extend([PageBreak(), Paragraph("5. Distribuția geografică și cartodiagrame", styles["SADH1"])])
     geography = report.get("geography") or {}
     if geography.get("disponibil"):
-        story.append(Paragraph(str(geography.get("nota", "")), styles["SADBody"]))
         story.append(_geo_map_drawing(geography))
         geo_table = geography.get("tabel")
         if isinstance(geo_table, pd.DataFrame) and not geo_table.empty:
@@ -458,15 +488,9 @@ def generate_pdf(report: dict) -> bytes:
                           f"{float(r.default_rate):.1%}" if not pd.isna(r.default_rate) else "—", _fmt(r.total_volume)]
                          for r in geo_table.itertuples()])
             story.append(_table(rows, styles, [35 * mm, 27 * mm, 30 * mm, 28 * mm, 35 * mm]))
-        story.append(Paragraph(
-            "Notă: agregatele geografice provin dintr-o sursă independentă și nu sunt filtrate "
-            "după criteriile generale ale raportului.", styles["SADSmall"]))
     else:
         story.append(Paragraph(str(geography.get("nota") or
             "Nu există o sursă geografică validată. Harta nu a fost generată."), styles["SADBody"]))
-        story.append(Paragraph(
-            "Nu au fost atribuite artificial județe înregistrărilor. Pentru a activa această secțiune "
-            "este necesară o sursă geografică validă și documentată.", styles["SADBody"]))
 
     story.extend([Spacer(1, 5 * mm), Paragraph("Note metodologice și limitări", styles["SADH2"]),
         Paragraph(
