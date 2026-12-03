@@ -62,12 +62,13 @@ National-Youth-Foundation/harta-romania-uat. Licență CC BY-SA 4.0.
 - `loan_count`: numărul de înregistrări din județ;
 - `bad_payers`: suma valorilor `loan_status` (1 = rău-platnic);
 - `default_rate`: `bad_payers / loan_count`;
-- `total_volume`: suma `loan_amnt`.
+- `total_volume`: suma `loan_amnt`;
+- `credit_share`: `loan_count / totalul creditelor filtrate`.
 
 În PDF și Excel, agregarea geografică se face din același `df_f` filtrat folosit
-de `build_report_data()`. Pagina geografică independentă afișează baza completă.
-Județele fără înregistrări în selecția curentă sunt păstrate pe hartă cu zero
-credite și fără rată calculabilă.
+de `build_report_data()`. Pagina geografică are filtre standard proprii și
+recalculează agregările pentru selecția curentă. Județele fără înregistrări în
+selecția curentă sunt păstrate pe hartă cu zero credite și fără rată calculabilă.
 
 ## Surse și metodologie
 
