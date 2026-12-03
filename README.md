@@ -115,3 +115,9 @@ Foaia Excel „05 Geografie” conține două diagrame hartă (Map Chart) native
 - ponderea fiecărui județ în totalul creditelor filtrate.
 
 Crearea diagramelor native necesită Microsoft Excel pentru Microsoft 365 instalat pe Windows și conexiune la internet în momentul generării (Excel folosește serviciul de hărți pentru recunoașterea regiunilor). Dependența Windows pywin32 este instalată automat din requirements.txt.
+
+
+Pagina „Distribuție geografică” folosește aceleași filtre standard ca celelalte pagini
+(vârstă, statutul locuinței, venit anual și tipul creditului). Ea include hărți pentru
+rata de neplată, ponderea județului în totalul creditelor și cercuri proporționale
+cu numărul de credite.
