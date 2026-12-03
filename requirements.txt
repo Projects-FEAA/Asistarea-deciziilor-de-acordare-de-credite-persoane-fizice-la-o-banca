@@ -36,4 +36,3 @@ uvicorn==0.54.0
 watchdog==6.0.0
 websockets==17.4
 reportlab>=4.2,<5
-Pillow>=10.0,<13

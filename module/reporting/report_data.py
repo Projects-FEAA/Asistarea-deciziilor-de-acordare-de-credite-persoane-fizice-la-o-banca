@@ -245,8 +245,13 @@ def calc_impact_dobanda(df_valid, delta, elast, criteriu):
     pe_grup['variatie'] = pe_grup['volum_estimat'] / pe_grup['volum'] - 1
 
     # Tipurile de credit se sortează după volum; intervalele rămân în ordinea lor naturală
+    # (ex. „Sub 30.000 $” înaintea lui „30.000 - 50.000 $”), cu „Neclasificat” la final
     if criteriu == "Tipul creditului":
         pe_grup = pe_grup.sort_values('volum', ascending=False)
+    else:
+        intervale = INTERVALE_VARSTA if criteriu == "Interval de vârstă" else INTERVALE_VENIT
+        ordine = list(intervale.keys()) + ["Neclasificat"]
+        pe_grup = pe_grup.sort_values('grup', key=lambda col: col.map(ordine.index))
 
     # Scenariul general este suma scenariilor de grup, pentru ca totalurile
     # din raport și din tabelul detaliat să se reconcilieze exact.

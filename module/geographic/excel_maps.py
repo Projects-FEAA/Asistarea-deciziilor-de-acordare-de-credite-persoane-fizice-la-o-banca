@@ -24,6 +24,9 @@ def _font(size: int, bold: bool = False):
         (windows / "calibri.ttf", windows / "calibrib.ttf"),
         (windows / "segoeui.ttf", windows / "segoeuib.ttf"),
         (Path("/Library/Fonts/Arial.ttf"), Path("/Library/Fonts/Arial Bold.ttf")),
+        # macOS 10.15+ păstrează Arial în folderul de sistem „Supplemental”
+        (Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
+         Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf")),
     ]
     for regular, bold_path in candidates:
         selected = bold_path if bold else regular

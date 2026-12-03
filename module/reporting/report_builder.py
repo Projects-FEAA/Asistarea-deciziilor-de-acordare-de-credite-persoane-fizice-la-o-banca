@@ -140,8 +140,8 @@ def descriere_parametri(p):
         "Dobândă – modificare (pp)": f"{p['delta']:+.1f}",
         "Dobândă – elasticitate (ε)": f"{p['elasticitate']:.1f}",
         "Dobândă – grupare": p["criteriu"],
-        "Prag rata de neplată – 🟢 Bun sub": f"{p['prag_bun']:.0f}%",
-        "Prag rata de neplată – 🔴 Rău de la": f"{p['prag_rau']:.0f}%",
+        "Prag rata de neplată – Bun sub": f"{p['prag_bun']:.0f}%",
+        "Prag rata de neplată – Rău de la": f"{p['prag_rau']:.0f}%",
     }
 
 

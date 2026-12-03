@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pandas as pd
 from reportlab.lib import colors
+
+from module.data_loader import TIPURI_CREDIT
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -52,6 +54,10 @@ def _register_fonts():
         (windows_fonts / "segoeui.ttf", windows_fonts / "segoeuib.ttf"),
         (Path("/Library/Fonts/Arial.ttf"), Path("/Library/Fonts/Arial Bold.ttf")),
         (Path("/Library/Fonts/Microsoft/Arial.ttf"), Path("/Library/Fonts/Microsoft/Arial Bold.ttf")),
+        # macOS 10.15+ păstrează Arial în folderul de sistem „Supplemental”
+        (Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
+         Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf")),
+        (Path("/Library/Fonts/Arial Unicode.ttf"), Path("/Library/Fonts/Arial Unicode.ttf")),
     ]
     for regular, bold in choices:
         if regular.is_file():
@@ -113,7 +119,8 @@ def _table(rows, styles, widths=None):
     data = []
     for i, row in enumerate(rows):
         cell_style = styles["SADCellHeader"] if i == 0 else styles["SADCell"]
-        data.append([_p(v, cell_style) for v in row])
+        # O celulă poate fi deja un Paragraph (ex. textul colorat al evaluării)
+        data.append([v if isinstance(v, Paragraph) else _p(v, cell_style) for v in row])
     result = Table(data, colWidths=widths, repeatRows=1, hAlign="LEFT")
     result.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), NAVY),
@@ -126,6 +133,44 @@ def _table(rows, styles, widths=None):
         ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     return result
+
+
+def _nivel_risc(rata_procent, thresholds):
+    """Nivelul de risc al unei rate de neplată (în procente), după pragurile raportului."""
+    rata = float(rata_procent) / 100
+    if rata >= thresholds["rau"]:
+        return "rau"
+    if rata >= thresholds["bun"]:
+        return "mediu"
+    return "bun"
+
+
+# Nuanța de fundal a celulei și culoarea textului pentru fiecare nivel de risc
+CULORI_RISC = {
+    "bun": (colors.HexColor("#D9F0DF"), colors.HexColor("#1E7B34")),
+    "mediu": (colors.HexColor("#FFF4CC"), colors.HexColor("#9A6B00")),
+    "rau": (colors.HexColor("#FBD5D5"), colors.HexColor("#B42318")),
+}
+TEXT_RISC = {"bun": "● Bun", "mediu": "● Mediu", "rau": "● Rău"}
+
+
+def _eticheta_evaluare(rata_procent, thresholds, styles):
+    """Textul „● Bun / ● Mediu / ● Rău”, colorat după nivelul de risc."""
+    nivel = _nivel_risc(rata_procent, thresholds)
+    culoare = CULORI_RISC[nivel][1].hexval().replace("0x", "#")
+    return Paragraph(f'<font color="{culoare}"><b>{TEXT_RISC[nivel]}</b></font>', styles["SADCell"])
+
+
+def _stil_evaluare(rand, col_rata, rata_procent, thresholds):
+    """Nuanța de fundal (verde / galben / roșu) pentru rata de neplată și evaluarea de lângă ea."""
+    fundal, _ = CULORI_RISC[_nivel_risc(rata_procent, thresholds)]
+    return [("BACKGROUND", (col_rata, rand), (-1, rand), fundal)]
+
+
+def _legenda_evaluare(thresholds):
+    return (f"Evaluare: ● Bun – rata de neplată sub {thresholds['bun']:.0%}; "
+            f"● Mediu – între {thresholds['bun']:.0%} și {thresholds['rau']:.0%}; "
+            f"● Rău – de la {thresholds['rau']:.0%} în sus (praguri alese în aplicație).")
 
 
 def _bar_chart(labels, values, title, width=480, height=190):
@@ -393,22 +438,28 @@ def generate_pdf(report: dict) -> bytes:
             ["Media generală", f"{indicators.get('rata_generala', 0):.1f}%"],
             ["Diferență față de medie", f"{indicators.get('diferenta_pp', 0):+.1f} pp"],
         ]
-        story.append(_table(rows, styles, [75 * mm, 80 * mm]))
+        thresholds = report.get("thresholds") or {"bun": 0.15, "rau": 0.30}
+        segment = _table(rows, styles, [75 * mm, 80 * mm])
+        segment.setStyle(TableStyle(_stil_evaluare(3, 1, indicators.get("rata_neplata", 0), thresholds)))
+        story.append(segment)
+        story.append(Paragraph(_legenda_evaluare(thresholds), styles["SADSmall"]))
         for criterion, frame_data in delinquency.get("pe_criterii", {}).items():
             if isinstance(frame_data, pd.DataFrame) and not frame_data.empty:
-                columns = list(frame_data.columns)
+                columns = list(frame_data.columns) + ["Evaluare"]
                 table_rows = [columns]
-                for row in frame_data.head(15).itertuples(index=False, name=None):
-                    formatted_row = []
-                    for column, value in zip(columns, row):
-                        if isinstance(value, (int, float)) and "rata de neplată" in str(column).casefold():
-                            formatted_row.append(f"{float(value):.1f}")
-                        else:
-                            formatted_row.append(_fmt(value) if isinstance(value, (int, float)) else value)
-                    table_rows.append(formatted_row)
+                stil = []
+                for i, row in enumerate(frame_data.head(15).itertuples(index=False, name=None), start=1):
+                    categorie, clienti, rau, rata = row[0], row[1], row[2], float(row[3])
+                    if criterion == "Tipul creditului":
+                        categorie = TIPURI_CREDIT.get(categorie, categorie)
+                    table_rows.append([categorie, _fmt(clienti), _fmt(rau), f"{rata:.1f}",
+                                       _eticheta_evaluare(rata, thresholds, styles)])
+                    stil += _stil_evaluare(i, 3, rata, thresholds)
+                tabel = _table(table_rows, styles)
+                tabel.setStyle(TableStyle(stil))
                 story.append(KeepTogether([
                     Paragraph(f"Rata de neplată după {criterion.lower()}", styles["SADH2"]),
-                    _table(table_rows, styles),
+                    tabel,
                 ]))
                 if criterion == "Grad de risc":
                     story.append(_bar_chart(frame_data.iloc[:, 0].astype(str).tolist(),
@@ -480,6 +531,7 @@ def generate_pdf(report: dict) -> bytes:
     story.extend([PageBreak(), Paragraph("5. Distribuția geografică și cartodiagrame", styles["SADH1"])])
     geography = report.get("geography") or {}
     if geography.get("disponibil"):
+        story.append(Paragraph(str(geography.get("nota", "")), styles["SADSmall"]))
         story.append(_geo_map_drawing(geography))
         geo_table = geography.get("tabel")
         if isinstance(geo_table, pd.DataFrame) and not geo_table.empty:
@@ -496,6 +548,8 @@ def generate_pdf(report: dict) -> bytes:
         Paragraph(
             "Prognoza volumului este o extrapolare liniară a istoricului, nu o garanție a volumului viitor. "
             "Simularea dobânzii utilizează un model cu elasticitate constantă și reprezintă un scenariu ipotetic. "
-            "Rezultatele descriu setul de date și nu demonstrează relații cauzale.", styles["SADSmall"])])
+            "Rezultatele descriu setul de date și nu demonstrează relații cauzale. "
+            "Județele clienților sunt atribuite sintetic (ponderat după populație), doar pentru demonstrarea "
+            "cartodiagramelor; formele județelor provin din limite administrative reale.", styles["SADSmall"])])
     doc.build(story)
     return buffer.getvalue()

@@ -459,6 +459,14 @@ def _foaie_geografie(ws, report):
         f.nota(ws, "A4", "Hărțile și tabelul se completează când există date geografice valide.")
         return
 
+    # Localizarea clienților este sintetică: o spunem explicit, deasupra tabelului
+    ws.merge_cells("A3:E4")
+    ws["A3"] = geo.get("nota", "")
+    ws["A3"].font = Font(bold=True, size=9, color="C0392B")
+    ws["A3"].alignment = Alignment(wrap_text=True, vertical="top")
+    ws.row_dimensions[3].height = 45
+    ws.row_dimensions[4].height = 45
+
     f.antet(ws, 6, 1, ["Județ", "Număr credite", "Rău platnici", "Rata de neplată", "Volum creditat"])
     tabel = geo.get("tabel")
     if tabel is not None:
