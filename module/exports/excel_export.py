@@ -509,7 +509,9 @@ def _foaie_sursa_harti(wb, report):
     ws = wb.create_sheet("_MapData")
     ws.sheet_state = "veryHidden"
     ws.append(["County", "Country", "Default rate"])
-    ws.append(["County", "Country", "Credit share"])
+    ws["E1"] = "County"
+    ws["F1"] = "Country"
+    ws["G1"] = "Credit share"
 
     # Două intervale separate, astfel încât fiecare Map Chart să aibă
     # două câmpuri geografice (județ + țară) și o singură valoare numerică.
