@@ -110,11 +110,11 @@ este instalat niciunul dintre aceste fonturi, generatorul indică explicit
 dependența lipsă în loc să producă un PDF cu caractere lipsă.
 
 
-Foaia Excel „05 Geografie” conține două diagrame hartă (Map Chart) native, conectate prin formule la tabelul geografic:
+Foaia Excel „05 Geografie” conține două hărți PNG statice generate local cu Pillow:
 - rata de neplată pe județe;
 - ponderea fiecărui județ în totalul creditelor filtrate.
 
-Crearea diagramelor native necesită Microsoft Excel pentru Microsoft 365 instalat pe Windows și conexiune la internet în momentul generării (Excel folosește serviciul de hărți pentru recunoașterea regiunilor). Dependența Windows pywin32 este instalată automat din requirements.txt.
+Imaginile sunt generate la export din aceleași agregări folosite în tabel, nu sunt descărcate sau atașate din exterior. Nu este necesar Microsoft Excel COM.
 
 
 Pagina „Distribuție geografică” folosește aceleași filtre standard ca celelalte pagini
