@@ -84,20 +84,16 @@ selecția curentă sunt păstrate pe hartă cu zero credite și fără rată cal
 sintetici, iar formele județelor provin din limite administrative reale.
 
 
-## Filtre și hărți native Excel
+## Filtre și hărți în Excel
 
 Pagina „Distribuția geografică” folosește aceleași filtre standard ca celelalte pagini
-(vârstă, statutul locuinței, venit anual și tipul creditului). Agregările geografice
-și cele trei vizualizări din aplicație sunt recalculate pentru subsetul filtrat.
+(vârstă, statutul locuinței, venit anual și tipul creditului). KPI-urile, tabelul și cele
+trei vizualizări din aplicație se recalculează pentru subsetul filtrat.
 
-În foaia Excel „05 Geografie” există două obiecte native Excel Map Chart:
+În foaia Excel „05 Geografie” sunt incluse două hărți PNG:
 1. rata de neplată pe județe;
 2. ponderea județului în totalul creditelor filtrate.
 
-Graficele folosesc tabelele auxiliare cu formule din foaia ascunsă _MapData, care
-fac referire la tabelul vizibil din „05 Geografie”. Prin urmare, hărțile nu sunt imagini
-PNG și se actualizează la recalcularea workbook-ului.
-
-Cerințe de rulare: Microsoft Excel pentru Microsoft 365 instalat pe Windows,
-pywin32 și conexiune la internet la generarea fișierului. Map Charts sunt create
-prin Excel COM cu tipul xlRegionMap (140).
+Imaginile sunt generate local la export din același obiect geografic filtrat care
+alimentează tabelul Excel. Sunt imagini statice, încorporate în workbook; nu necesită
+Microsoft Excel COM sau servicii externe de cartografiere.
