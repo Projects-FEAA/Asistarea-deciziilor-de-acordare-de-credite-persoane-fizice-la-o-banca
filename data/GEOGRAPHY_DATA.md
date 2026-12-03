@@ -62,12 +62,13 @@ National-Youth-Foundation/harta-romania-uat. Licență CC BY-SA 4.0.
 - `loan_count`: numărul de înregistrări din județ;
 - `bad_payers`: suma valorilor `loan_status` (1 = rău-platnic);
 - `default_rate`: `bad_payers / loan_count`;
-- `total_volume`: suma `loan_amnt`.
+- `total_volume`: suma `loan_amnt`;
+- `credit_share`: `loan_count / totalul creditelor filtrate`.
 
 În PDF și Excel, agregarea geografică se face din același `df_f` filtrat folosit
-de `build_report_data()`. Pagina geografică independentă afișează baza completă.
-Județele fără înregistrări în selecția curentă sunt păstrate pe hartă cu zero
-credite și fără rată calculabilă.
+de `build_report_data()`. Pagina geografică are filtre standard proprii și
+recalculează agregările pentru selecția curentă. Județele fără înregistrări în
+selecția curentă sunt păstrate pe hartă cu zero credite și fără rată calculabilă.
 
 ## Surse și metodologie
 
@@ -81,3 +82,18 @@ credite și fără rată calculabilă.
 
 În prezentare, precizați explicit că localizarea și indicatorii geografici sunt
 sintetici, iar formele județelor provin din limite administrative reale.
+
+
+## Filtre și hărți în Excel
+
+Pagina „Distribuția geografică” folosește aceleași filtre standard ca celelalte pagini
+(vârstă, statutul locuinței, venit anual și tipul creditului). KPI-urile, tabelul și cele
+trei vizualizări din aplicație se recalculează pentru subsetul filtrat.
+
+În foaia Excel „05 Geografie” sunt incluse două hărți PNG:
+1. rata de neplată pe județe;
+2. ponderea județului în totalul creditelor filtrate.
+
+Imaginile sunt generate local la export din același obiect geografic filtrat care
+alimentează tabelul Excel. Sunt imagini statice, încorporate în workbook; nu necesită
+Microsoft Excel COM sau servicii externe de cartografiere.

@@ -110,8 +110,14 @@ este instalat niciunul dintre aceste fonturi, generatorul indică explicit
 dependența lipsă în loc să producă un PDF cu caractere lipsă.
 
 
-Foaia Excel „05 Geografie” include două cartodiagrame PNG generate local cu Pillow:
-- hartă de intensitate pentru rata de neplată;
-- hartă cu cercuri proporționale pentru numărul de credite.
+Foaia Excel „05 Geografie” conține două hărți PNG statice generate local cu Pillow:
+- rata de neplată pe județe;
+- ponderea fiecărui județ în totalul creditelor filtrate.
 
-Acestea sunt imagini statice încorporate în workbook, nu Map Charts native editabile Excel.
+Imaginile sunt generate la export din aceleași agregări folosite în tabel, nu sunt descărcate sau atașate din exterior. Nu este necesar Microsoft Excel COM.
+
+
+Pagina „Distribuție geografică” folosește aceleași filtre standard ca celelalte pagini
+(vârstă, statutul locuinței, venit anual și tipul creditului). Ea include hărți pentru
+rata de neplată, ponderea județului în totalul creditelor și cercuri proporționale
+cu numărul de credite.

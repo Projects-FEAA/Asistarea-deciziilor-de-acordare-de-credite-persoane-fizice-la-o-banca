@@ -97,6 +97,10 @@ def build_geographic_data(df):
     table["bad_payers"] = table["bad_payers"].fillna(0).astype(int)
     table["total_volume"] = table["total_volume"].fillna(0.0).astype(float)
     table["default_rate"] = table["bad_payers"].div(table["loan_count"].where(table["loan_count"] > 0))
+    total_credits = int(table["loan_count"].sum())
+    table["credit_share"] = (
+        table["loan_count"].div(total_credits) if total_credits > 0 else 0.0
+    )
     table["source"] = SYNTHETIC_SOURCE
     if "loan_date" in work.columns and not work.empty:
         years = pd.to_datetime(work["loan_date"], errors="coerce").dt.year.dropna()
@@ -109,7 +113,7 @@ def build_geographic_data(df):
     table = table[
         [
             "county_name", "loan_count", "bad_payers", "total_volume", "default_rate",
-            "county_code", "latitude", "longitude", "resident_population_2026",
+            "credit_share", "county_code", "latitude", "longitude", "resident_population_2026",
             "source", "period", "data_type", "assignment_method",
         ]
     ].sort_values("county_name").reset_index(drop=True)

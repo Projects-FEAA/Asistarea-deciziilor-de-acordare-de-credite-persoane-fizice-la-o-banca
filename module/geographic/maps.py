@@ -80,3 +80,43 @@ def build_bubble_map(geography):
     )
     fig.update_layout(height=600, margin=dict(l=0, r=0, t=55, b=0))
     return fig
+
+
+def build_credit_share_choropleth(geography):
+    """Hartă de intensitate: ponderea fiecărui județ în totalul creditelor filtrate."""
+    if not geography or not geography.get("disponibil"):
+        return None
+
+    df = geography["tabel"]
+    values = df["credit_share"].dropna()
+    upper = float(values.max()) if not values.empty else 1.0
+
+    fig = px.choropleth(
+        df,
+        geojson=geography["geojson"],
+        locations="county_code",
+        featureidkey="properties.code",
+        color="credit_share",
+        hover_name="county_name",
+        hover_data={
+            "county_code": True,
+            "loan_count": ":,",
+            "credit_share": ":.2%",
+            "total_volume": ":,.0f",
+        },
+        color_continuous_scale=["#E8F1FA", "#5B9BD5", "#1F4E79"],
+        range_color=(0, max(0.001, upper)),
+        labels={
+            "credit_share": "Pondere în totalul creditelor",
+            "loan_count": "Credite",
+            "total_volume": "Volum creditat ($)",
+        },
+        title="Ponderea fiecărui județ în totalul creditelor",
+    )
+    fig.update_geos(fitbounds="locations", visible=False, showcountries=True)
+    fig.update_layout(
+        height=600,
+        margin=dict(l=0, r=0, t=55, b=0),
+        coloraxis_colorbar=dict(tickformat=".1%"),
+    )
+    return fig

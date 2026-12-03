@@ -20,8 +20,8 @@ from openpyxl.utils import get_column_letter
 from module.data_loader import TIPURI_CREDIT
 from module.exports import formatting as f
 from module.geographic.excel_maps import (
-    render_bubble_map_png,
     render_choropleth_png,
+    render_credit_share_choropleth_png,
 )
 
 FOI = {
@@ -448,8 +448,14 @@ def _foaie_dobanda(ws, report):
 # 05 – GEOGRAFIE (completată de Studentul 2)
 # ---------------------------------------------------------------------------
 def _foaie_geografie(ws, report):
-    f.titlu(ws, "5. Distribuția geografică")
-    f.latimi(ws, {"A": 20, "B": 16, "C": 16, "D": 16, "E": 18})
+    f.titlu(
+        ws,
+        "5. Distribuția geografică",
+        "Ratele și ponderile sunt calculate din datele filtrate.",
+    )
+    f.latimi(ws, {
+        "A": 24, "B": 14, "C": 16, "D": 16, "E": 16, "F": 20, "G": 16,
+    })
     ws.sheet_view.showGridLines = False
     geo = report.get("geography") or {}
 
@@ -459,32 +465,51 @@ def _foaie_geografie(ws, report):
         f.nota(ws, "A4", "Hărțile și tabelul se completează când există date geografice valide.")
         return
 
-    f.antet(ws, 6, 1, ["Județ", "Număr credite", "Rău platnici", "Rata de neplată", "Volum creditat"])
+    f.antet(
+        ws,
+        6,
+        1,
+        ["Județ", "Țară", "Număr credite", "Rău platnici", "Rata de neplată", "Volum creditat", "Pondere credite"],
+    )
     tabel = geo.get("tabel")
-    if tabel is not None:
+    if tabel is not None and not tabel.empty:
         for i, rd in enumerate(tabel.itertuples(index=False)):
             r = 7 + i
-            ws.cell(row=r, column=1, value=rd[0])
-            ws.cell(row=r, column=2, value=int(rd[1])).number_format = f.FMT_INT
-            ws.cell(row=r, column=3, value=int(rd[2])).number_format = f.FMT_INT
-            ws.cell(row=r, column=4, value=f"=IF(B{r}>0,C{r}/B{r},0)").number_format = f.FMT_PCT
-            ws.cell(row=r, column=5, value=float(rd[3])).number_format = f.FMT_USD
+            ws.cell(row=r, column=1, value=rd.county_name)
+            ws.cell(row=r, column=2, value="Romania")
+            ws.cell(row=r, column=3, value=int(rd.loan_count)).number_format = f.FMT_INT
+            ws.cell(row=r, column=4, value=int(rd.bad_payers)).number_format = f.FMT_INT
+            ws.cell(row=r, column=5, value=f'=IF(C{r}>0,D{r}/C{r},"")').number_format = f.FMT_PCT
+            ws.cell(row=r, column=6, value=float(rd.total_volume)).number_format = f.FMT_USD
+            ws.cell(row=r, column=7, value=f"=IF($C$49>0,C{r}/$C$49,0)").number_format = f.FMT_PCT
 
-    # Cartodiagramele sunt PNG-uri statice încorporate în workbook.
-    # Aceleași date filtrate și aceleași praguri sunt folosite de Excel și PDF.
-    thresholds = report.get("thresholds") or {}
-    for column in range(7, 24):
-        ws.column_dimensions[get_column_letter(column)].width = 12
+        prim, ultim, total = 7, 48, 49
+        ws.cell(row=total, column=1, value="Total")
+        ws.cell(row=total, column=3, value=f"=SUM(C{prim}:C{ultim})").number_format = f.FMT_INT
+        ws.cell(row=total, column=4, value=f"=SUM(D{prim}:D{ultim})").number_format = f.FMT_INT
+        ws.cell(row=total, column=5, value=f'=IF(C{total}>0,D{total}/C{total},"")').number_format = f.FMT_PCT
+        ws.cell(row=total, column=6, value=f"=SUM(F{prim}:F{ultim})").number_format = f.FMT_USD
+        ws.cell(row=total, column=7, value=f"=SUM(G{prim}:G{ultim})").number_format = f.FMT_PCT
+        f.borduri(ws, prim, ultim, 1, 7)
+        f.rand_total(ws, total, 1, 7)
+        f.nuante_volum(ws, f"C{prim}:C{ultim}")
+        f.nuante_volum(ws, f"G{prim}:G{ultim}")
 
-    choropleth = ExcelImage(BytesIO(render_choropleth_png(geo, thresholds)))
-    choropleth.width = 760
-    choropleth.height = 520
-    ws.add_image(choropleth, "G3")
+        # Cartodiagramele sunt PNG-uri statice generate din aceleași agregări
+        # filtrate care alimentează tabelul din această foaie.
+        thresholds = report.get("thresholds") or {}
+        for column in range(9, 27):
+            ws.column_dimensions[get_column_letter(column)].width = 11
 
-    bubbles = ExcelImage(BytesIO(render_bubble_map_png(geo, thresholds)))
-    bubbles.width = 760
-    bubbles.height = 520
-    ws.add_image(bubbles, "G31")
+        risk_map = ExcelImage(BytesIO(render_choropleth_png(geo, thresholds)))
+        risk_map.width = 760
+        risk_map.height = 520
+        ws.add_image(risk_map, "I3")
+
+        share_map = ExcelImage(BytesIO(render_credit_share_choropleth_png(geo)))
+        share_map.width = 760
+        share_map.height = 520
+        ws.add_image(share_map, "I31")
 
     ws.freeze_panes = "A7"
 

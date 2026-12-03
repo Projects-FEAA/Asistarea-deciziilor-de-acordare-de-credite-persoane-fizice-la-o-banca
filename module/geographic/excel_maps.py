@@ -206,3 +206,59 @@ def render_bubble_map_png(geography: dict, thresholds: dict | None = None) -> by
 
     _legend(draw, thresholds or {})
     return _to_png(image)
+
+
+def _share_color(value, maximum):
+    """Gradient albastru pentru ponderea județului în totalul creditelor."""
+    if value is None:
+        return NEUTRAL
+    low = (232, 241, 250)
+    mid = (91, 155, 213)
+    high = (31, 78, 121)
+    ratio = 0.0 if maximum <= 0 else max(0.0, min(1.0, float(value) / maximum))
+    start, end, part = (low, mid, ratio * 2) if ratio <= 0.5 else (mid, high, (ratio - 0.5) * 2)
+    return tuple(round(start[i] + (end[i] - start[i]) * part) for i in range(3))
+
+
+def render_credit_share_choropleth_png(geography: dict) -> bytes:
+    """Hartă de intensitate: culoarea județului reprezintă ponderea în totalul creditelor."""
+    if not geography or not geography.get("disponibil"):
+        raise ValueError("Nu există date geografice disponibile pentru hartă.")
+
+    table = geography["tabel"]
+    shares = {}
+    for row in table.itertuples(index=False):
+        code = str(row.county_code).strip().upper()
+        value = row.credit_share
+        try:
+            numeric = None if value is None else float(value)
+            shares[code] = None if numeric is None or isnan(numeric) else numeric
+        except (TypeError, ValueError):
+            shares[code] = None
+
+    valid = [value for value in shares.values() if value is not None]
+    maximum = max(valid, default=0.0)
+    fills = {code: _share_color(value, maximum) for code, value in shares.items()}
+
+    image = Image.new("RGB", (WIDTH, HEIGHT), WHITE)
+    draw = ImageDraw.Draw(image)
+    draw.text((65, 30), "Ponderea creditelor pe județe", font=_font(36, True), fill=NAVY)
+    draw.text(
+        (65, 82),
+        "Ponderea numărului de credite din fiecare județ în totalul filtrat",
+        font=_font(20),
+        fill=MUTED,
+    )
+    project = _projection(geography["geojson"], (55, 135, 1145, 700))
+    _draw_regions(draw, geography["geojson"], project, fills)
+
+    regular = _font(19)
+    values = [0.0, maximum / 2, maximum]
+    labels = [f"{value:.2%}" for value in values]
+    colors = [(232, 241, 250), (91, 155, 213), (31, 78, 121)]
+    x_positions = [70, 430, 790]
+    for x, color, label in zip(x_positions, colors, labels):
+        draw.rounded_rectangle((x, 745, x + 34, 773), radius=5, fill=color)
+        draw.text((x + 45, 747), label, font=regular, fill=TEXT)
+
+    return _to_png(image)
