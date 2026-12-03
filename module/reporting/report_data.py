@@ -209,7 +209,6 @@ def calc_impact_dobanda(df_valid, delta, elast, criteriu):
     # Scenariul total
     rata_medie = df_valid['loan_int_rate'].mean()
     volum_baza = df_valid['loan_amnt'].sum()
-    volum_nou = volum_baza * ((rata_medie + delta) / rata_medie) ** elast
 
     # Prognoza pe grupuri
     if criteriu == "Tipul creditului":
@@ -229,7 +228,11 @@ def calc_impact_dobanda(df_valid, delta, elast, criteriu):
             right=False,
         )
 
-    # observed=True: intervalele goale nu apar; rândurile fără grup (ex. venit lipsă) sunt ignorate
+    # Păstrăm și înregistrările care nu intră într-un interval definit.
+    # Astfel, totalul grupurilor rămâne reconciliabil cu scenariul general.
+    df_valid['grup'] = df_valid['grup'].astype("object").fillna("Neclasificat")
+
+    # observed=True: intervalele goale nu apar.
     pe_grup = (
         df_valid.groupby('grup', observed=True)
         .agg(volum=('loan_amnt', 'sum'), rata=('loan_int_rate', 'mean'))
@@ -244,6 +247,10 @@ def calc_impact_dobanda(df_valid, delta, elast, criteriu):
     # Tipurile de credit se sortează după volum; intervalele rămân în ordinea lor naturală
     if criteriu == "Tipul creditului":
         pe_grup = pe_grup.sort_values('volum', ascending=False)
+
+    # Scenariul general este suma scenariilor de grup, pentru ca totalurile
+    # din raport și din tabelul detaliat să se reconcilieze exact.
+    volum_nou = float(pe_grup['volum_estimat'].sum())
 
     # Trend observat (pe fiecare punct procentual de dobândă) + prognoză
     df_valid['rata_rotunjita'] = df_valid['loan_int_rate'].round()
